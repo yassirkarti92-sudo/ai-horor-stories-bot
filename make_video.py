@@ -107,7 +107,7 @@ PROMPT = """You write narration for a 60-70 second vertical science video (TikTo
 Topic: {topic}
 
 Rules:
-- English, spoken style, about 165-180 words in total, split into 9 to 11 short sentences.
+- English, spoken style. The narration MUST be 170-185 words in total (count them), split into 10 to 12 sentences of 12-18 words each.
 - Sentence 1 is a surprising hook that makes people keep watching. The last sentence is a short, memorable closing line.
 - Use only well-established facts. If you are not sure of an exact number, do not give one.
 - No greetings, no "welcome", no "subscribe", no emojis.
@@ -262,8 +262,11 @@ def get_image(search, topic, used_ids, path):
         except Exception as e:
             log(f"  NASA search '{q}' failed: {e!r}")
             continue
+        log(f"  NASA search '{q}': {len(items)} results")
+        n_filtered = n_nourl = n_small = 0
         for it in items:
             if not nasa_ok(it):
+                n_filtered += 1
                 continue
             nid = it["data"][0]["nasa_id"]
             if nid in used_ids:
@@ -271,15 +274,19 @@ def get_image(search, topic, used_ids, path):
             try:
                 href = nasa_image_url(nid)
                 if not href:
+                    n_nourl += 1
                     continue
                 http_download(href, path)
                 if Path(path).stat().st_size < 20000:
+                    n_small += 1
                     continue
                 used_ids.add(nid)
                 log(f"  image for '{search}': {nid}")
                 return True
             except Exception as e:
                 log(f"  image {nid} failed: {e!r}")
+        log(f"  no usable image for '{q}': filtered={n_filtered} "
+            f"no_url={n_nourl} too_small={n_small}")
     return False
 
 
