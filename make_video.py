@@ -1,0 +1,361 @@
+#!/usr/bin/env python3
+"""Space explainer video maker.
+
+topic (topics.csv) -> script (Gemini free API) -> voice (edge-tts)
+-> NASA public images -> vertical 1080x1920 mp4 with burned-in captions.
+
+Output goes to downloads/ (video + a .txt file with the TikTok caption).
+Env vars: GEMINI_API_KEY (required), GEMINI_MODEL, TTS_VOICE (optional).
+"""
+import asyncio
+import csv
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+TOPICS = ROOT / "topics.csv"
+OUT_DIR = ROOT / "downloads"
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+VOICE = os.environ.get("TTS_VOICE", "en-US-GuyNeural")
+UA = {"User-Agent": "space-video-bot/1.0"}
+FPS = 30
+W, H = 1080, 1920
+ASS_HEADER = f"""[Script Info]
+ScriptType: v4.00+
+PlayResX: {W}
+PlayResY: {H}
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,DejaVu Sans,74,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,7,0,2,60,60,430,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+
+
+def log(*a):
+    print(*a, flush=True)
+
+
+# ---------------------------------------------------------------- topics
+def read_topics():
+    with open(TOPICS, newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def write_topics(rows):
+    tmp = TOPICS.with_suffix(".csv.tmp")
+    with open(tmp, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=["topic", "status", "used_at"])
+        w.writeheader()
+        for r in rows:
+            w.writerow({"topic": r.get("topic", ""),
+                        "status": r.get("status", ""),
+                        "used_at": r.get("used_at", "")})
+    os.replace(tmp, TOPICS)
+
+
+def pick_topic():
+    for r in read_topics():
+        if r.get("topic") and (r.get("status") or "").strip().lower() != "used":
+            return r["topic"].strip()
+    return None
+
+
+def mark_used(topic):
+    rows = read_topics()
+    for r in rows:
+        if r.get("topic", "").strip() == topic:
+            r["status"] = "used"
+            r["used_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
+            break
+    write_topics(rows)
+
+
+# ---------------------------------------------------------------- http
+def http_json(url, data=None, headers=None, timeout=60):
+    req = urllib.request.Request(url, data=data, headers=headers or {})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def http_download(url, path, timeout=90):
+    req = urllib.request.Request(url, headers=UA)
+    with urllib.request.urlopen(req, timeout=timeout) as r, open(path, "wb") as f:
+        shutil.copyfileobj(r, f)
+
+
+# ---------------------------------------------------------------- script
+PROMPT = """You write narration for a 60-70 second vertical science video (TikTok/Shorts).
+Topic: {topic}
+
+Rules:
+- English, spoken style, about 165-180 words in total, split into 9 to 11 short sentences.
+- Sentence 1 is a surprising hook that makes people keep watching. The last sentence is a short, memorable closing line.
+- Use only well-established facts. If you are not sure of an exact number, do not give one.
+- No greetings, no "welcome", no "subscribe", no emojis.
+- For every sentence give "search": 2-3 words to search in NASA's image library
+  (for example "Mars surface", "Hubble nebula", "solar flare", "Saturn rings").
+  Pick things NASA really has photos of.
+
+Return ONLY JSON, in this exact shape:
+{{"title": "short title",
+  "caption": "one-line TikTok caption without hashtags",
+  "segments": [{{"text": "sentence", "search": "nasa search words"}}]}}
+"""
+
+
+def gemini_script(topic):
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not key:
+        sys.exit("GEMINI_API_KEY is missing (add it as a GitHub secret).")
+    url = ("https://generativelanguage.googleapis.com/v1beta/models/"
+           f"{GEMINI_MODEL}:generateContent")
+    body = json.dumps({
+        "contents": [{"parts": [{"text": PROMPT.format(topic=topic)}]}],
+        "generationConfig": {"temperature": 0.8,
+                             "responseMimeType": "application/json"},
+    }).encode("utf-8")
+    headers = {"Content-Type": "application/json", "x-goog-api-key": key}
+    last = None
+    for attempt in range(1, 5):
+        try:
+            data = http_json(url, body, headers, timeout=90)
+            text = data["candidates"][0]["content"]["parts"][0]["text"]
+            text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip()
+            obj = json.loads(text)
+            segs = [s for s in obj["segments"]
+                    if s.get("text", "").strip() and s.get("search", "").strip()]
+            if not 6 <= len(segs) <= 14:
+                raise ValueError(f"unexpected number of segments: {len(segs)}")
+            obj["segments"] = segs
+            return obj
+        except urllib.error.HTTPError as e:
+            last = f"HTTP {e.code}: {e.read().decode('utf-8', 'ignore')[:300]}"
+        except Exception as e:  # bad JSON, missing fields, network
+            last = repr(e)
+        log(f"Gemini attempt {attempt} failed: {last}")
+        time.sleep(5 * attempt)
+    sys.exit(f"Gemini failed after retries: {last}")
+
+
+# ---------------------------------------------------------------- voice
+async def _tts(text, path):
+    import edge_tts
+    await edge_tts.Communicate(text, VOICE).save(str(path))
+
+
+def make_audio(text, path):
+    last = None
+    for attempt in range(1, 4):
+        try:
+            asyncio.run(_tts(text, path))
+            if Path(path).exists() and Path(path).stat().st_size > 1000:
+                return
+            last = "empty audio file"
+        except Exception as e:
+            last = repr(e)
+        log(f"edge-tts attempt {attempt} failed: {last}")
+        time.sleep(3 * attempt)
+    sys.exit(f"edge-tts failed: {last}")
+
+
+def duration(path):
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+         "-of", "csv=p=0", str(path)],
+        capture_output=True, text=True, check=True).stdout.strip()
+    return float(out)
+
+
+# ---------------------------------------------------------------- NASA images
+def nasa_ok(item):
+    d = (item.get("data") or [{}])[0]
+    text = f"{d.get('title', '')} {d.get('description', '')}".lower()
+    if "copyright" in text or "courtesy" in text or d.get("secondary_creator"):
+        return False
+    return bool(d.get("nasa_id"))
+
+
+def nasa_image_url(nasa_id):
+    url = "https://images-api.nasa.gov/asset/" + urllib.parse.quote(nasa_id)
+    items = http_json(url, headers=UA)["collection"]["items"]
+    hrefs = [i["href"] for i in items if i.get("href")]
+    for suffix in ("~large.jpg", "~medium.jpg", "~orig.jpg"):
+        for h in hrefs:
+            if h.lower().endswith(suffix):
+                return h.replace("http://", "https://")
+    for h in hrefs:
+        if h.lower().endswith((".jpg", ".jpeg")):
+            return h.replace("http://", "https://")
+    return None
+
+
+def get_image(search, topic, used_ids, path):
+    for q in (search, topic, "galaxy"):
+        try:
+            url = "https://images-api.nasa.gov/search?" + urllib.parse.urlencode(
+                {"q": q, "media_type": "image", "page_size": 15})
+            items = http_json(url, headers=UA)["collection"]["items"]
+        except Exception as e:
+            log(f"  NASA search '{q}' failed: {e!r}")
+            continue
+        for it in items:
+            if not nasa_ok(it):
+                continue
+            nid = it["data"][0]["nasa_id"]
+            if nid in used_ids:
+                continue
+            try:
+                href = nasa_image_url(nid)
+                if not href:
+                    continue
+                http_download(href, path)
+                if Path(path).stat().st_size < 20000:
+                    continue
+                used_ids.add(nid)
+                log(f"  image for '{search}': {nid}")
+                return True
+            except Exception as e:
+                log(f"  image {nid} failed: {e!r}")
+    return False
+
+
+# ---------------------------------------------------------------- captions
+def ass_time(t):
+    cs = int(round(t * 100))
+    h, cs = divmod(cs, 360000)
+    m, cs = divmod(cs, 6000)
+    sec, cs = divmod(cs, 100)
+    return f"{h}:{m:02d}:{sec:02d}.{cs:02d}"
+
+
+def chunk_words(text, max_words=4):
+    words = text.split()
+    return [" ".join(words[i:i + max_words]) for i in range(0, len(words), max_words)]
+
+
+def build_ass(texts, durs):
+    lines, t0 = [ASS_HEADER.rstrip("\n")], 0.0
+    for text, d in zip(texts, durs):
+        chunks = chunk_words(text)
+        total = sum(len(c) for c in chunks) or 1
+        t = t0
+        for c in chunks:
+            span = d * len(c) / total
+            c = c.replace("{", "(").replace("}", ")")
+            lines.append(f"Dialogue: 0,{ass_time(t)},{ass_time(t + span)},Default,,0,0,0,,{c}")
+            t += span
+        t0 += d
+    return "\n".join(lines) + "\n"
+
+
+# ---------------------------------------------------------------- video
+def run(cmd, cwd=None):
+    r = subprocess.run(cmd, capture_output=True, text=True, cwd=cwd)
+    if r.returncode != 0:
+        log("COMMAND FAILED:", " ".join(map(str, cmd))[:300])
+        log(r.stderr[-1800:])
+        sys.exit(1)
+
+
+def assemble(texts, images, audios, durs, work, out_path):
+    """images/audios: lists of Paths, same length as texts."""
+    work = Path(work)
+    clips = []
+    for i, (img, d) in enumerate(zip(images, durs)):
+        frames = int(d * FPS) + 2
+        vf = (f"scale=1620:2880:force_original_aspect_ratio=increase,crop=1620:2880,"
+              f"zoompan=z='min(1+0.0004*on,1.3)':x='iw/2-(iw/zoom/2)':"
+              f"y='ih/2-(ih/zoom/2)':d={frames}:s={W}x{H}:fps={FPS},format=yuv420p")
+        clip = work / f"clip{i:02d}.mp4"
+        run(["ffmpeg", "-y", "-i", str(img), "-vf", vf, "-frames:v", str(frames),
+             "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-an", str(clip)])
+        clips.append(clip)
+
+    (work / "clips.txt").write_text("".join(f"file '{c.name}'\n" for c in clips))
+    run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "clips.txt",
+         "-c", "copy", "video_only.mp4"], cwd=work)
+
+    (work / "audio.txt").write_text("".join(f"file '{a.name}'\n" for a in audios))
+    run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "audio.txt",
+         "-c:a", "aac", "-b:a", "160k", "narration.m4a"], cwd=work)
+
+    (work / "captions.ass").write_text(build_ass(texts, durs), encoding="utf-8")
+    vf = "ass=captions.ass"
+    run(["ffmpeg", "-y", "-i", "video_only.mp4", "-i", "narration.m4a",
+         "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+         "-c:a", "aac", "-shortest", "-movflags", "+faststart",
+         str(out_path)], cwd=work)
+
+
+# ---------------------------------------------------------------- main
+def main():
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        sys.exit("ffmpeg/ffprobe not found.")
+    topic = pick_topic()
+    if not topic:
+        sys.exit("No unused topic left in topics.csv - add more rows.")
+    log(f"Topic: {topic}")
+
+    script = gemini_script(topic)
+    segs = script["segments"]
+    texts = [s["text"].strip() for s in segs]
+    log(f"Script: {len(segs)} sentences, {sum(len(t.split()) for t in texts)} words")
+
+    work = Path(tempfile.mkdtemp(prefix="space_"))
+    audios, durs = [], []
+    for i, t in enumerate(texts):
+        p = work / f"a{i:02d}.mp3"
+        make_audio(t, p)
+        audios.append(p)
+        durs.append(duration(p))
+    total = sum(durs)
+    log(f"Narration length: {total:.1f}s")
+    if total < 58:
+        log("WARNING: shorter than 60s (fine for Shorts, too short for TikTok rewards).")
+
+    used_ids, images = set(), []
+    for i, s in enumerate(segs):
+        p = work / f"img{i:02d}.jpg"
+        if not get_image(s["search"], topic, used_ids, p):
+            if images:  # reuse previous picture rather than fail
+                shutil.copy(images[-1], p)
+                log(f"  no image for '{s['search']}', reusing previous one")
+            else:
+                sys.exit("Could not get any NASA image.")
+        images.append(p)
+
+    slug = re.sub(r"[^a-z0-9]+", "-", topic.lower()).strip("-")[:40]
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
+    OUT_DIR.mkdir(exist_ok=True)
+    for old in OUT_DIR.glob("*"):
+        if old.suffix.lower() in (".mp4", ".txt"):
+            old.unlink()
+    out = OUT_DIR / f"space_{stamp}_{slug}.mp4"
+    assemble(texts, images, audios, durs, work, out)
+
+    caption = (f"{script.get('caption', topic).strip()} "
+               "#space #science #nasa #astronomy\nImages: NASA")
+    out.with_suffix(".txt").write_text(caption, encoding="utf-8")
+    mark_used(topic)
+    log(f"Done: {out.name} ({out.stat().st_size / 1e6:.1f} MB, {total:.0f}s)")
+    log(f"Caption: {caption}")
+
+
+if __name__ == "__main__":
+    main()
