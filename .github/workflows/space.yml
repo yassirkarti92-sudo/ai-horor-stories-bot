@@ -39,6 +39,7 @@ jobs:
       - name: Make the video
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-3.8-flash
         run: python make_video.py
 
       - name: Send video to Buffer
