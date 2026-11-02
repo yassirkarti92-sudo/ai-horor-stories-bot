@@ -31,6 +31,9 @@ VOICE = os.environ.get("TTS_VOICE", "en-US-GuyNeural")
 UA = {"User-Agent": "space-video-bot/1.0"}
 FPS = 30
 W, H = 1080, 1920
+GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
+RETRY_WAITS = (10, 20, 30)   # seconds to wait after each failed try, per model
+MAX_MODELS = 4               # how many different models to try at most
 ASS_HEADER = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {W}
@@ -118,13 +121,57 @@ Return ONLY JSON, in this exact shape:
   "segments": [{{"text": "sentence", "search": "nasa search words"}}]}}
 """
 
+SKIP_WORDS = ("image", "tts", "audio", "live", "embedding", "aqa",
+              "imagen", "veo", "robotics", "computer-use", "learnlm", "gemma")
+
+
+def list_flash_models(key):
+    """Flash models this key can call with generateContent, newest names first."""
+    try:
+        data = http_json(f"{GEMINI_BASE}/models?pageSize=200",
+                         headers={"x-goog-api-key": key}, timeout=30)
+    except Exception as e:
+        log(f"Could not list Gemini models: {e!r}")
+        return []
+    names = []
+    for m in data.get("models", []):
+        name = m.get("name", "").replace("models/", "")
+        if ("generateContent" in (m.get("supportedGenerationMethods") or [])
+                and "flash" in name and not any(w in name for w in SKIP_WORDS)):
+            names.append(name)
+    return sorted(set(names), reverse=True)
+
+
+def model_order(key):
+    available = list_flash_models(key)
+    if available:
+        log(f"Models available: {', '.join(available)}")
+    order = [GEMINI_MODEL]
+    # plain (non-preview, non-dated) names first, they are usually most stable
+    stable = [n for n in available if "preview" not in n and "exp" not in n]
+    rest = [n for n in available if n not in stable]
+    for n in stable + rest:
+        if n not in order:
+            order.append(n)
+    return order[:MAX_MODELS]
+
+
+def parse_script(data):
+    text = data["candidates"][0]["content"]["parts"][0]["text"]
+    text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip()
+    obj = json.loads(text)
+    segs = [s for s in obj["segments"]
+            if s.get("text", "").strip() and s.get("search", "").strip()]
+    if not 6 <= len(segs) <= 14:
+        raise ValueError(f"unexpected number of segments: {len(segs)}")
+    obj["segments"] = segs
+    return obj
+
 
 def gemini_script(topic):
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
         sys.exit("GEMINI_API_KEY is missing (add it as a GitHub secret).")
-    url = ("https://generativelanguage.googleapis.com/v1beta/models/"
-           f"{GEMINI_MODEL}:generateContent")
     body = json.dumps({
         "contents": [{"parts": [{"text": PROMPT.format(topic=topic)}]}],
         "generationConfig": {"temperature": 0.8,
@@ -132,25 +179,26 @@ def gemini_script(topic):
     }).encode("utf-8")
     headers = {"Content-Type": "application/json", "x-goog-api-key": key}
     last = None
-    for attempt in range(1, 5):
-        try:
-            data = http_json(url, body, headers, timeout=90)
-            text = data["candidates"][0]["content"]["parts"][0]["text"]
-            text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip()
-            obj = json.loads(text)
-            segs = [s for s in obj["segments"]
-                    if s.get("text", "").strip() and s.get("search", "").strip()]
-            if not 6 <= len(segs) <= 14:
-                raise ValueError(f"unexpected number of segments: {len(segs)}")
-            obj["segments"] = segs
-            return obj
-        except urllib.error.HTTPError as e:
-            last = f"HTTP {e.code}: {e.read().decode('utf-8', 'ignore')[:300]}"
-        except Exception as e:  # bad JSON, missing fields, network
-            last = repr(e)
-        log(f"Gemini attempt {attempt} failed: {last}")
-        time.sleep(5 * attempt)
-    sys.exit(f"Gemini failed after retries: {last}")
+    for model in model_order(key):
+        url = f"{GEMINI_BASE}/models/{model}:generateContent"
+        log(f"Trying Gemini model: {model}")
+        for attempt in range(1, len(RETRY_WAITS) + 2):
+            try:
+                data = http_json(url, body, headers, timeout=90)
+                obj = parse_script(data)
+                log(f"Gemini OK with {model}")
+                return obj
+            except urllib.error.HTTPError as e:
+                last = f"HTTP {e.code}: {e.read().decode('utf-8', 'ignore')[:300]}"
+                log(f"Gemini {model} attempt {attempt} failed: {last}")
+                if e.code in (400, 401, 403, 404):
+                    break  # this model/key will not work, go to next model
+            except Exception as e:  # bad JSON, missing fields, timeout
+                last = repr(e)
+                log(f"Gemini {model} attempt {attempt} failed: {last}")
+            if attempt <= len(RETRY_WAITS):
+                time.sleep(RETRY_WAITS[attempt - 1])
+    sys.exit(f"Gemini failed on all models: {last}")
 
 
 # ---------------------------------------------------------------- voice
