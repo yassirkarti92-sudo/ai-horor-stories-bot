@@ -293,6 +293,35 @@ def get_image(search, topic, used_ids, path):
     return False
 
 
+# ---------------------------------------------------------------- AI images
+IMG_STYLE = ("low-poly 3D render, first-person view, dark horror game, "
+             "night, cinematic lighting, vertical")
+
+
+def get_ai_image(scene, seed, path):
+    prompt = f"{scene}, {IMG_STYLE}"
+    url = ("https://image.pollinations.ai/prompt/" + urllib.parse.quote(prompt)
+           + "?" + urllib.parse.urlencode(
+               {"width": W, "height": H, "nologo": "true", "seed": seed}))
+    for attempt in range(1, 6):
+        try:
+            req = urllib.request.Request(url, headers=UA)
+            with urllib.request.urlopen(req, timeout=120) as r:
+                data = r.read()
+            if len(data) > 20000:
+                Path(path).write_bytes(data)
+                log(f"  AI image OK ({len(data) // 1024} KB): {scene}")
+                return True
+            log(f"  image too small ({len(data)} bytes)")
+        except urllib.error.HTTPError as e:
+            log(f"  HTTP {e.code}: {e.read().decode('utf-8', 'ignore')[:150]}")
+        except Exception as e:
+            log(f"  failed: {e!r}")
+        log(f"  waiting 50s then retry (attempt {attempt}/5)")
+        time.sleep(50)
+    return False
+
+
 # ---------------------------------------------------------------- captions
 def ass_time(t):
     cs = int(round(t * 100))
@@ -387,16 +416,18 @@ def main():
     if total < 58:
         log("WARNING: shorter than 60s (fine for Shorts, too short for TikTok rewards).")
 
-    used_ids, images = set(), []
+    images = []
     for i, s in enumerate(segs):
         p = work / f"img{i:02d}.jpg"
-        if not get_image(s["search"], topic, used_ids, p):
+        if not get_ai_image(s["search"], i + 1, p):
             if images:  # reuse previous picture rather than fail
                 shutil.copy(images[-1], p)
                 log(f"  no image for '{s['search']}', reusing previous one")
             else:
-                sys.exit("Could not get any NASA image.")
+                sys.exit("Could not get any AI image.")
         images.append(p)
+        if i < len(segs) - 1:
+            time.sleep(46)  # free limit: 1 image every 45 s
 
     slug = re.sub(r"[^a-z0-9]+", "-", topic.lower()).strip("-")[:40]
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
