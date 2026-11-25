@@ -103,34 +103,37 @@ def http_download(url, path, timeout=90):
 
 
 # ---------------------------------------------------------------- script
-PROMPT = """You write narration for a 60-70 second vertical horror survival story (TikTok/Shorts).
+PROMPT = """You write narration for a 65-75 second vertical horror "survival rules" story (TikTok/Shorts).
 Premise: {topic}
 
 Style rules:
-- English, spoken style. The narrator talks to "you" in the present tense. Tone: grim, detached, calm.
-- The story has several speakers. Every segment has ONE speaker, given in "voice", chosen from exactly:
-  narrator, dispatcher (calm woman on a radio), unit (man on a radio), kid (young protagonist), mom (frightened woman), monster (the threat), officer (man shouting).
-  Use only the voices the story needs. Most segments are "narrator".
-- Narrator segments: 2 or 3 very short sentences of 3-8 words each, like "You floor it." "The trees end."
-- Character segments contain only what the character says, at most 12 words, with no quotation marks and no speaker name.
-- The narration MUST be 170-185 words in total (count them), split into 11 to 14 segments.
-- Segment 1 starts in the middle of the action, right after a disaster, and says what someone sacrificed so you could survive.
-- Include a radio or phone voice (dispatcher or unit). It gives you a destination and shows you are unprepared.
-- In the middle, add a twist: the threat stops chasing you and goes after someone you love.
-- Near the end, the threat blocks your path and gives an ultimatum.
-- The last segment is the narrator asking a question with two choices, in this shape: "Do you [option A], or do you [option B]?"
-- Repeat the motifs "You..." and "Something is...". Use simple, physical, high-stakes words.
+- English, spoken style, second person: one calm, grave narrator talks to "you" in the present tense.
+- The narration MUST be 170-185 words in total (count them), split into 10 to 12 segments. Each segment holds 1 to 3 very short sentences of 3-9 words each.
+- Segment 1 (the hook): a mundane late-night moment, interrupted by something terrifying, in a few words.
+- Then follow this order:
+  1. A warning that explains the threat and how it hunts (for example it cannot see but hears, or it hates light).
+  2. The safety around you fails (lights, power, signal), first inside, then outside. Silence gets heavy.
+  3. "Rule number one:" a clear action to stay safe, with a short consequence.
+  4. Distant proof of danger: a far sound that suddenly stops.
+  5. "Rule number two:" give up something that makes noise or draws attention.
+  6. A glimpse of the creature outside, doing something eerie and quiet.
+  7. A near miss: you almost make a mistake, then "Rule number three:".
+  8. A vulnerable person or animal, about to do the one thing that gets everyone killed.
+- The last segment is exactly: "What do you do? Comment below."
+- Use the repeated phrase "Rule number [one/two/three]:" and short, punchy fragments. Simple, physical, high-stakes words.
+- Mix the rules with details that make the place feel real (sounds, objects, the body breathing).
 - No greetings, no "subscribe", no emojis, nothing more graphic than a PG-13 horror film.
-- For every segment give "search": a short scene description of 4-8 words (for example "dark road at night, car headlights").
+- For every segment give "search": a flat 2D illustration scene, 6-12 words, saying who or what is shown, where, and the light (for example "stick figure shopper in a dark store aisle, green exit sign glow"). Never mention text or words in the picture.
 
 Return ONLY JSON, in this exact shape:
 {{"title": "short title",
   "caption": "one-line TikTok caption without hashtags",
-  "segments": [{{"voice": "narrator", "text": "short sentences", "search": "scene description"}}]}}
+  "segments": [{{"text": "short sentences", "search": "scene description"}}]}}
 """
 
 SKIP_WORDS = ("image", "tts", "audio", "live", "embedding", "aqa",
-              "imagen", "veo", "robotics", "computer-use", "learnlm", "gemma",               "omni")
+              "imagen", "veo", "robotics", "computer-use", "learnlm", "gemma",
+              "omni")
 
 
 def list_flash_models(key):
@@ -215,9 +218,11 @@ def gemini_script(topic):
 # ---------------------------------------------------------------- voice
 # voice name for edge-tts + FFmpeg audio effect for each speaker
 CHARACTERS = {
-    "narrator": ("en-US-GuyNeural",
-                 "highpass=f=80,equalizer=f=150:width_type=o:width=1:g=2,"
-                 "acompressor=threshold=-18dB:ratio=3:attack=5:release=50"),
+    "narrator": ("en-GB-RyanNeural",
+                 "asetrate=41895,aresample=44100,atempo=1.0526,"
+                 "acompressor=threshold=-18dB:ratio=4:attack=5:release=50,"
+                 "equalizer=f=120:t=q:w=1:g=3,equalizer=f=4000:t=q:w=1:g=2,"
+                 "aecho=0.8:0.88:25:0.15"),
     "dispatcher": ("en-US-JennyNeural",
                    "highpass=f=450,lowpass=f=2800,"
                    "acompressor=threshold=-20dB:ratio=6,"
@@ -348,8 +353,11 @@ def get_image(search, topic, used_ids, path):
 
 
 # ---------------------------------------------------------------- AI images
-IMG_STYLE = ("low-poly 3D render, first-person view, dark horror game, "
-             "night, cinematic lighting, vertical")
+IMG_STYLE = ("minimalist flat 2D vector illustration, dark survival-horror "
+             "aesthetic, muted desaturated palette, heavy shadows, isolated "
+             "green or phone-screen glow, geometric stick-figure characters "
+             "with circular heads, clean edges, vertical 9:16, "
+             "no text, no letters, no watermark")
 
 
 def get_ai_image(scene, seed, path):
@@ -414,14 +422,59 @@ def run(cmd, cwd=None):
         sys.exit(1)
 
 
-def assemble(texts, images, audios, durs, work, out_path):
+def build_soundtrack(work, durs, voices):
+    """Mix narration + dark drone + engine rumble + radio static/chirps.
+    Everything is generated by FFmpeg, no download needed. Returns the file
+    name of the mix inside `work`, or None if the mix failed."""
+    total = sum(durs) + 0.5
+    T = f"{total:.2f}"
+    parts = [
+        # dark drone: two close low notes beat against each other, louder over time
+        f"sine=f=55:d={T}[d1]",
+        f"sine=f=58.5:d={T}[d2]",
+        f"[d1][d2]amix=inputs=2:normalize=0,volume='0.05+0.08*t/{T}':eval=frame[drone]",
+    ]
+    labels = ["[0:a]", "[drone]"]
+    t0 = 0.0
+    for i, (d, who) in enumerate(zip(durs, voices)):
+        if who in ("dispatcher", "unit"):
+            ms = int(t0 * 1000)
+            end_ms = int((t0 + d) * 1000)
+            parts.append(
+                f"anoisesrc=color=pink:a=0.5:r=44100:d={d:.2f},"
+                f"highpass=f=500,lowpass=f=3000,volume=0.07,"
+                f"adelay={ms}|{ms}[st{i}]")
+            parts.append(
+                f"sine=f=1700:d=0.07,volume=0.18,adelay={ms}|{ms}[cs{i}]")
+            parts.append(
+                f"sine=f=1300:d=0.06,volume=0.15,adelay={end_ms}|{end_ms}[ce{i}]")
+            labels += [f"[st{i}]", f"[cs{i}]", f"[ce{i}]"]
+        t0 += d
+    parts.append("".join(labels) +
+                 f"amix=inputs={len(labels)}:normalize=0:duration=first[mix]")
+    cmd = ["ffmpeg", "-y", "-i", "narration.m4a",
+           "-filter_complex", ";".join(parts),
+           "-map", "[mix]", "-c:a", "aac", "-b:a", "160k", "soundtrack.m4a"]
+    r = subprocess.run(cmd, capture_output=True, text=True, cwd=work)
+    if r.returncode != 0:
+        log("Soundtrack mix failed, using the narration only:")
+        log(r.stderr[-800:])
+        return None
+    return "soundtrack.m4a"
+
+
+def assemble(texts, images, audios, durs, work, out_path, voices=None):
     """images/audios: lists of Paths, same length as texts."""
     work = Path(work)
     clips = []
     for i, (img, d) in enumerate(zip(images, durs)):
         frames = int(d * FPS) + 2
+        if i % 2 == 0:
+            z = "min(1+0.0004*on,1.3)"   # slow zoom in
+        else:
+            z = "max(1.3-0.0004*on,1.0)"  # slow zoom out
         vf = (f"scale=1620:2880:force_original_aspect_ratio=increase,crop=1620:2880,"
-              f"zoompan=z='min(1+0.0004*on,1.3)':x='iw/2-(iw/zoom/2)':"
+              f"zoompan=z='{z}':x='iw/2-(iw/zoom/2)':"
               f"y='ih/2-(ih/zoom/2)':d={frames}:s={W}x{H}:fps={FPS},format=yuv420p")
         clip = work / f"clip{i:02d}.mp4"
         run(["ffmpeg", "-y", "-i", str(img), "-vf", vf, "-frames:v", str(frames),
@@ -438,7 +491,8 @@ def assemble(texts, images, audios, durs, work, out_path):
 
     (work / "captions.ass").write_text(build_ass(texts, durs), encoding="utf-8")
     vf = "ass=captions.ass"
-    run(["ffmpeg", "-y", "-i", "video_only.mp4", "-i", "narration.m4a",
+    sound = build_soundtrack(work, durs, voices) if voices else None
+    run(["ffmpeg", "-y", "-i", "video_only.mp4", "-i", sound or "narration.m4a",
          "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
          "-c:a", "aac", "-shortest", "-movflags", "+faststart",
          str(out_path)], cwd=work)
@@ -495,7 +549,8 @@ def main():
         if old.suffix.lower() in (".mp4", ".txt"):
             old.unlink()
     out = OUT_DIR / f"space_{stamp}_{slug}.mp4"
-    assemble(texts, images, audios, durs, work, out)
+    assemble(texts, images, audios, durs, work, out,
+             [sg["voice"] for sg in segs])
 
     caption = (f"{script.get('caption', topic).strip()} "
                "#space #science #nasa #astronomy\nImages: NASA")
