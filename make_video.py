@@ -107,13 +107,18 @@ PROMPT = """You write narration for a 60-70 second vertical horror survival stor
 Premise: {topic}
 
 Style rules:
-- English, spoken style, second person: the narrator talks to "you" in the present tense. Tone: grim, detached, calm.
-- The narration MUST be 170-185 words in total (count them), split into 10 to 12 segments. Each segment holds 2 or 3 very short sentences of 3-8 words each, like "You floor it." "The trees end."
+- English, spoken style. The narrator talks to "you" in the present tense. Tone: grim, detached, calm.
+- The story has several speakers. Every segment has ONE speaker, given in "voice", chosen from exactly:
+  narrator, dispatcher (calm woman on a radio), unit (man on a radio), kid (young protagonist), mom (frightened woman), monster (the threat), officer (man shouting).
+  Use only the voices the story needs. Most segments are "narrator".
+- Narrator segments: 2 or 3 very short sentences of 3-8 words each, like "You floor it." "The trees end."
+- Character segments contain only what the character says, at most 12 words, with no quotation marks and no speaker name.
+- The narration MUST be 170-185 words in total (count them), split into 11 to 14 segments.
 - Segment 1 starts in the middle of the action, right after a disaster, and says what someone sacrificed so you could survive.
-- Include a second voice (a radio, a phone call or a dispatcher) written as quoted dialogue. It gives you a destination and shows you are unprepared.
+- Include a radio or phone voice (dispatcher or unit). It gives you a destination and shows you are unprepared.
 - In the middle, add a twist: the threat stops chasing you and goes after someone you love.
 - Near the end, the threat blocks your path and gives an ultimatum.
-- The last segment is a question with two choices, in this shape: "Do you [option A], or do you [option B]?"
+- The last segment is the narrator asking a question with two choices, in this shape: "Do you [option A], or do you [option B]?"
 - Repeat the motifs "You..." and "Something is...". Use simple, physical, high-stakes words.
 - No greetings, no "subscribe", no emojis, nothing more graphic than a PG-13 horror film.
 - For every segment give "search": a short scene description of 4-8 words (for example "dark road at night, car headlights").
@@ -121,7 +126,7 @@ Style rules:
 Return ONLY JSON, in this exact shape:
 {{"title": "short title",
   "caption": "one-line TikTok caption without hashtags",
-  "segments": [{{"text": "short sentences", "search": "scene description"}}]}}
+  "segments": [{{"voice": "narrator", "text": "short sentences", "search": "scene description"}}]}}
 """
 
 SKIP_WORDS = ("image", "tts", "audio", "live", "embedding", "aqa",
@@ -167,6 +172,9 @@ def parse_script(data):
             if s.get("text", "").strip() and s.get("search", "").strip()]
     if not 6 <= len(segs) <= 14:
         raise ValueError(f"unexpected number of segments: {len(segs)}")
+    for sg in segs:
+        v = str(sg.get("voice", "narrator")).strip().lower()
+        sg["voice"] = v if v in CHARACTERS else "narrator"
     obj["segments"] = segs
     return obj
 
@@ -205,24 +213,70 @@ def gemini_script(topic):
 
 
 # ---------------------------------------------------------------- voice
-async def _tts(text, path):
+# voice name for edge-tts + FFmpeg audio effect for each speaker
+CHARACTERS = {
+    "narrator": ("en-US-GuyNeural",
+                 "highpass=f=80,equalizer=f=150:width_type=o:width=1:g=2,"
+                 "acompressor=threshold=-18dB:ratio=3:attack=5:release=50"),
+    "dispatcher": ("en-US-JennyNeural",
+                   "highpass=f=450,lowpass=f=2800,"
+                   "acompressor=threshold=-20dB:ratio=6,"
+                   "acrusher=bits=10:mode=log:mix=0.25"),
+    "unit": ("en-US-DavisNeural",
+             "highpass=f=450,lowpass=f=2800,"
+             "acompressor=threshold=-22dB:ratio=8,"
+             "acrusher=bits=8:mode=log:mix=0.4"),
+    "kid": ("en-US-AnaNeural",
+            "highpass=f=120,aecho=0.8:0.85:18:0.12,"
+            "acompressor=threshold=-16dB:ratio=3"),
+    "mom": ("en-US-AriaNeural",
+            "highpass=f=180,lowpass=f=3200,aecho=0.8:0.75:45:0.2"),
+    "monster": ("en-US-ChristopherNeural",
+                "asetrate=33075,aresample=44100,atempo=1.3333,"
+                "acrusher=bits=9:mix=0.25,lowpass=f=2500,"
+                "aecho=0.8:0.9:60|120:0.4|0.25"),
+    "officer": ("en-US-EricNeural",
+                "highpass=f=200,lowpass=f=3200,"
+                "acrusher=bits=10:mix=0.2,aecho=0.8:0.6:35:0.25"),
+}
+
+
+async def _tts(text, path, voice):
     import edge_tts
-    await edge_tts.Communicate(text, VOICE).save(str(path))
+    await edge_tts.Communicate(text, voice).save(str(path))
 
 
-def make_audio(text, path):
+def make_audio(text, path, voice=None):
+    voice = voice or VOICE
     last = None
     for attempt in range(1, 4):
         try:
-            asyncio.run(_tts(text, path))
+            asyncio.run(_tts(text, path, voice))
             if Path(path).exists() and Path(path).stat().st_size > 1000:
                 return
             last = "empty audio file"
         except Exception as e:
             last = repr(e)
-        log(f"edge-tts attempt {attempt} failed: {last}")
+        log(f"edge-tts attempt {attempt} failed ({voice}): {last}")
+        if attempt == 2 and voice != VOICE:
+            voice = VOICE  # fall back to the default voice
         time.sleep(3 * attempt)
     sys.exit(f"edge-tts failed: {last}")
+
+
+def apply_fx(src, dst, fx):
+    """Run the character's FFmpeg effect and save a 44.1 kHz mono mp3."""
+    af = f"aresample=44100,{fx},aresample=44100"
+    r = subprocess.run(
+        ["ffmpeg", "-y", "-i", str(src), "-af", af, "-ar", "44100", "-ac", "1",
+         "-c:a", "libmp3lame", "-b:a", "128k", str(dst)],
+        capture_output=True, text=True)
+    if r.returncode != 0 or not Path(dst).exists():
+        log("  audio effect failed, using the clean voice:", r.stderr[-300:])
+        subprocess.run(
+            ["ffmpeg", "-y", "-i", str(src), "-ar", "44100", "-ac", "1",
+             "-c:a", "libmp3lame", "-b:a", "128k", str(dst)],
+            capture_output=True, text=True, check=True)
 
 
 def duration(path):
@@ -407,8 +461,13 @@ def main():
     work = Path(tempfile.mkdtemp(prefix="space_"))
     audios, durs = [], []
     for i, t in enumerate(texts):
+        who = segs[i]["voice"]
+        voice, fx = CHARACTERS[who]
+        raw = work / f"raw{i:02d}.mp3"
         p = work / f"a{i:02d}.mp3"
-        make_audio(t, p)
+        log(f"  voice {i + 1}/{len(texts)}: {who}")
+        make_audio(t, raw, voice)
+        apply_fx(raw, p, fx)
         audios.append(p)
         durs.append(duration(p))
     total = sum(durs)
