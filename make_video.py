@@ -23,6 +23,8 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
+from sfx import mix_sfx
+
 ROOT = Path(__file__).resolve().parent
 TOPICS = ROOT / "topics.csv"
 OUT_DIR = ROOT / "downloads"
@@ -123,12 +125,13 @@ Style rules:
 - Use the repeated phrase "Rule number [one/two/three]:" and short, punchy fragments. Simple, physical, high-stakes words.
 - Mix the rules with details that make the place feel real (sounds, objects, the body breathing).
 - No greetings, no "subscribe", no emojis, nothing more graphic than a PG-13 horror film.
+- Add "sfx" to at most 5 segments, one of: phone_alert (a phone rings), power_down (lights or power fail), click (a switch or latch), bass_sting (creature glimpse), store_hum (opening scene in a store). Use "" for all other segments.
 - For every segment give "search": a flat 2D illustration scene, 6-12 words, saying who or what is shown, where, and the light (for example "stick figure shopper in a dark store aisle, green exit sign glow"). Never mention text or words in the picture.
 
 Return ONLY JSON, in this exact shape:
 {{"title": "short title",
   "caption": "one-line TikTok caption without hashtags",
-  "segments": [{{"text": "short sentences", "search": "scene description"}}]}}
+  "segments": [{{"text": "short sentences", "search": "scene description", "sfx": ""}}]}}
 """
 
 SKIP_WORDS = ("image", "tts", "audio", "live", "embedding", "aqa",
@@ -178,6 +181,7 @@ def parse_script(data):
     for sg in segs:
         v = str(sg.get("voice", "narrator")).strip().lower()
         sg["voice"] = v if v in CHARACTERS else "narrator"
+        sg["sfx"] = str(sg.get("sfx", "")).strip().lower()
     obj["segments"] = segs
     return obj
 
@@ -463,7 +467,8 @@ def build_soundtrack(work, durs, voices):
     return "soundtrack.m4a"
 
 
-def assemble(texts, images, audios, durs, work, out_path, voices=None):
+def assemble(texts, images, audios, durs, work, out_path, voices=None,
+             sfx_tags=None):
     """images/audios: lists of Paths, same length as texts."""
     work = Path(work)
     clips = []
@@ -492,6 +497,16 @@ def assemble(texts, images, audios, durs, work, out_path, voices=None):
     (work / "captions.ass").write_text(build_ass(texts, durs), encoding="utf-8")
     vf = "ass=captions.ass"
     sound = build_soundtrack(work, durs, voices) if voices else None
+    if sfx_tags:
+        events, t0 = [], 0.0
+        for d, tag in zip(durs, sfx_tags):
+            if tag:
+                events.append((tag, t0))
+            t0 += d
+        base = work / (sound or "narration.m4a")
+        if mix_sfx(base, events, work / "final_audio.m4a", work):
+            sound = "final_audio.m4a"
+            log(f"  sfx added: {events}")
     run(["ffmpeg", "-y", "-i", "video_only.mp4", "-i", sound or "narration.m4a",
          "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
          "-c:a", "aac", "-shortest", "-movflags", "+faststart",
@@ -550,7 +565,7 @@ def main():
             old.unlink()
     out = OUT_DIR / f"space_{stamp}_{slug}.mp4"
     assemble(texts, images, audios, durs, work, out,
-             [sg["voice"] for sg in segs])
+             [sg["voice"] for sg in segs], [sg["sfx"] for sg in segs])
 
     caption = (f"{script.get('caption', topic).strip()} "
                "#space #science #nasa #astronomy\nImages: NASA")
