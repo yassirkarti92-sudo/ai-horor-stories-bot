@@ -33,7 +33,7 @@ FPS = 30
 W, H = 1080, 1920
 GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
 RETRY_WAITS = (10, 20, 30)   # seconds to wait after each failed try, per model
-MAX_MODELS = 4               # how many different models to try at most
+MAX_MODELS = 6               # how many different models to try at most
 ASS_HEADER = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {W}
@@ -130,7 +130,7 @@ Return ONLY JSON, in this exact shape:
 """
 
 SKIP_WORDS = ("image", "tts", "audio", "live", "embedding", "aqa",
-              "imagen", "veo", "robotics", "computer-use", "learnlm", "gemma")
+              "imagen", "veo", "robotics", "computer-use", "learnlm", "gemma",               "omni")
 
 
 def list_flash_models(key):
