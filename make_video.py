@@ -103,22 +103,25 @@ def http_download(url, path, timeout=90):
 
 
 # ---------------------------------------------------------------- script
-PROMPT = """You write narration for a 60-70 second vertical science video (TikTok/Shorts).
-Topic: {topic}
+PROMPT = """You write narration for a 60-70 second vertical horror survival story (TikTok/Shorts).
+Premise: {topic}
 
-Rules:
-- English, spoken style. The narration MUST be 170-185 words in total (count them), split into 10 to 12 sentences of 12-18 words each.
-- Sentence 1 is a surprising hook that makes people keep watching. The last sentence is a short, memorable closing line.
-- Use only well-established facts. If you are not sure of an exact number, do not give one.
-- No greetings, no "welcome", no "subscribe", no emojis.
-- For every sentence give "search": 2-3 words to search in NASA's image library
-  (for example "Mars surface", "Hubble nebula", "solar flare", "Saturn rings").
-  Pick things NASA really has photos of.
+Style rules:
+- English, spoken style, second person: the narrator talks to "you" in the present tense. Tone: grim, detached, calm.
+- The narration MUST be 170-185 words in total (count them), split into 10 to 12 segments. Each segment holds 2 or 3 very short sentences of 3-8 words each, like "You floor it." "The trees end."
+- Segment 1 starts in the middle of the action, right after a disaster, and says what someone sacrificed so you could survive.
+- Include a second voice (a radio, a phone call or a dispatcher) written as quoted dialogue. It gives you a destination and shows you are unprepared.
+- In the middle, add a twist: the threat stops chasing you and goes after someone you love.
+- Near the end, the threat blocks your path and gives an ultimatum.
+- The last segment is a question with two choices, in this shape: "Do you [option A], or do you [option B]?"
+- Repeat the motifs "You..." and "Something is...". Use simple, physical, high-stakes words.
+- No greetings, no "subscribe", no emojis, nothing more graphic than a PG-13 horror film.
+- For every segment give "search": a short scene description of 4-8 words (for example "dark road at night, car headlights").
 
 Return ONLY JSON, in this exact shape:
 {{"title": "short title",
   "caption": "one-line TikTok caption without hashtags",
-  "segments": [{{"text": "sentence", "search": "nasa search words"}}]}}
+  "segments": [{{"text": "short sentences", "search": "scene description"}}]}}
 """
 
 SKIP_WORDS = ("image", "tts", "audio", "live", "embedding", "aqa",
