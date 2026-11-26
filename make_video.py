@@ -28,6 +28,7 @@ from sfx import mix_sfx
 ROOT = Path(__file__).resolve().parent
 TOPICS = ROOT / "topics.csv"
 OUT_DIR = ROOT / "downloads"
+MUSIC = ROOT / "music.mp3"
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
 VOICE = os.environ.get("TTS_VOICE", "en-US-GuyNeural")
 UA = {"User-Agent": "space-video-bot/1.0"}
@@ -467,6 +468,24 @@ def build_soundtrack(work, durs, voices):
     return "soundtrack.m4a"
 
 
+def add_music(work, base, out, total):
+    """Loop music.mp3 under the audio, quiet, with a fade-out. None on failure."""
+    if not MUSIC.exists():
+        log("  music.mp3 not found, skipping music")
+        return None
+    r = subprocess.run(
+        ["ffmpeg", "-y", "-i", base, "-stream_loop", "-1", "-i", str(MUSIC),
+         "-filter_complex",
+         "[1:a]volume=0.15[m];[0:a][m]amix=inputs=2:normalize=0:duration=first[a];"
+         f"[a]afade=t=out:st={max(total - 1.5, 0):.2f}:d=1.5[o]",
+         "-map", "[o]", "-c:a", "aac", "-b:a", "160k", out],
+        capture_output=True, text=True, cwd=work)
+    if r.returncode != 0:
+        log("  music mix failed, skipping:", r.stderr[-300:])
+        return None
+    return out
+
+
 def assemble(texts, images, audios, durs, work, out_path, voices=None,
              sfx_tags=None):
     """images/audios: lists of Paths, same length as texts."""
@@ -495,7 +514,7 @@ def assemble(texts, images, audios, durs, work, out_path, voices=None,
          "-c:a", "aac", "-b:a", "160k", "narration.m4a"], cwd=work)
 
     (work / "captions.ass").write_text(build_ass(texts, durs), encoding="utf-8")
-    vf = "ass=captions.ass"
+    vf = "ass=captions.ass,fps=30,format=yuv420p"
     sound = build_soundtrack(work, durs, voices) if voices else None
     if sfx_tags:
         events, t0 = [], 0.0
@@ -507,6 +526,10 @@ def assemble(texts, images, audios, durs, work, out_path, voices=None,
         if mix_sfx(base, events, work / "final_audio.m4a", work):
             sound = "final_audio.m4a"
             log(f"  sfx added: {events}")
+    m = add_music(work, sound or "narration.m4a", "with_music.m4a", sum(durs))
+    if m:
+        sound = m
+        log("  music added")
     run(["ffmpeg", "-y", "-i", "video_only.mp4", "-i", sound or "narration.m4a",
          "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
          "-c:a", "aac", "-shortest", "-movflags", "+faststart",
