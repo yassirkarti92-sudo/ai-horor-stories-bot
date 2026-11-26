@@ -8,8 +8,8 @@ on:
         type: boolean
         default: false
   # When the test looks good, remove the '#' on the next two lines:
-  # schedule:
-  #   - cron: '0 13 * * *'
+   schedule:
+     - cron: '0 13 * * *'
 
 permissions:
   contents: write
