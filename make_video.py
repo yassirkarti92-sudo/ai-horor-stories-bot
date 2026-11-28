@@ -113,6 +113,7 @@ Style rules:
 - English, spoken style, second person: one calm, grave narrator talks to "you" in the present tense.
 - The narration MUST be 170-185 words in total (count them), split into 11 to 13 segments. Each segment holds 1 to 3 very short sentences of 3-9 words each.
 - Segments 1 and 2 are the hook, MAX 12 words in total, each segment is ONE short sentence. Segment 1: "You" + one boring everyday action + a late-night time (for example "You grab milk at 2 AM."), with a calm everyday scene as "search". Segment 2: something suddenly breaks or stops, which means danger has started (for example "Then every alarm stops."), with the same place but a first sign of danger as "search" (lights flicker, a pale shape far away). Do not explain anything yet, the viewer must want to know why.
+- The "search" of segment 1 is the most important picture of the video: ONE clear subject in the center (a lone stick figure), a single bright light source, strong contrast against a very dark background, the lower third of the picture left dark and empty.
 - Then follow this order:
   1. A warning that explains the threat and how it hunts (for example it cannot see but hears, or it hates light).
   2. The safety around you fails (lights, power, signal), first inside, then outside. Silence gets heavy.
@@ -361,7 +362,7 @@ def get_image(search, topic, used_ids, path):
 # ---------------------------------------------------------------- AI images
 IMG_STYLE = ("minimalist flat 2D vector illustration, dark survival-horror "
              "aesthetic, muted desaturated palette, heavy shadows, isolated "
-             "green or phone-screen glow, geometric stick-figure characters "
+             "green or phone-screen glow, high contrast, geometric stick-figure characters "
              "with circular heads, clean edges, vertical 9:16, "
              "no text, no letters, no watermark")
 
@@ -592,7 +593,7 @@ def main():
              [sg["voice"] for sg in segs], [sg["sfx"] for sg in segs])
 
     caption = (f"{script.get('caption', topic).strip()} "
-               "#space #science #nasa #astronomy\nImages: NASA")
+               "#horror #scarystories #survival #creepy #storytime")
     out.with_suffix(".txt").write_text(caption, encoding="utf-8")
     mark_used(topic)
     log(f"Done: {out.name} ({out.stat().st_size / 1e6:.1f} MB, {total:.0f}s)")
