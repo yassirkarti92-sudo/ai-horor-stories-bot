@@ -46,8 +46,8 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,DejaVu 
-Sans,74,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,7,0,2,60,60,430,1
+Style: Default,DejaVu Sans,84,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,8,2,2,60,60,580,1
+
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
@@ -275,9 +275,9 @@ def make_audio(text, path, voice=None):
 
 
 def apply_fx(src, dst, fx):
-    """Run the character's FFmpeg effect and save a 44.1 kHz mono mp3."""
-    af = f"aresample=44100,
-{fx},aresample=44100,apad=pad_dur=0.4"
+    """Run the character's FFmpeg effect and save a 44.1 kHz mono mp3.
+    apad adds 0.4 s of silence after each segment so the voice can breathe."""
+    af = f"aresample=44100,{fx},aresample=44100,apad=pad_dur=0.4"
     r = subprocess.run(
         ["ffmpeg", "-y", "-i", str(src), "-af", af, "-ar", "44100", "-ac", "1",
          "-c:a", "libmp3lame", "-b:a", "128k", str(dst)],
