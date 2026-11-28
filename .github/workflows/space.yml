@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
   schedule:
-    - cron: '0 13 * * *'
+    - cron: '0 7,13,19 * * *'
 permissions:
   contents: write
 
@@ -59,6 +59,7 @@ jobs:
           git add topics.csv
           if ! git diff --cached --quiet; then
             git commit -m "Update topics"
+            git pull --rebase origin main
             git push
           fi
 
