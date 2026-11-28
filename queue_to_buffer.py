@@ -16,7 +16,7 @@ BUFFER_KEY = os.environ["BUFFER_API_KEY"]
 CHANNEL_ID = os.environ["BUFFER_CHANNEL_ID"]              # TikTok
 IG_CHANNEL_ID = os.environ.get("BUFFER_INSTAGRAM_CHANNEL_ID", "")  # Instagram Reels (optional)
 YT_CHANNEL_ID = os.environ.get("YOUTUBE_CHANNEL_ID", "")  # YouTube Shorts (optional)
-YT_CATEGORY_ID = "17"                                      # 17 = Sports
+YT_CATEGORY_ID = "24"                                      # 24 = Entertainment
 
 VIDEO_DIR = Path("downloads")
 STATE_FILE = Path("buffer_posted.json")
@@ -49,6 +49,14 @@ def make_caption():
         if text:
             return text
     return DEFAULT_CAPTION
+
+
+def make_title():
+    """YouTube title: the caption without hashtags, max 90 characters + #shorts."""
+    text = make_caption().split("#")[0].strip()
+    if not text:
+        text = "Survival rules"
+    return text[:90].rstrip() + " #shorts"
 
 
 def due_time():
@@ -95,7 +103,7 @@ def create_post(video_url, channel_id, youtube=False, instagram=False):
     if youtube:
         meta = (
             "metadata: { youtube: { "
-            f"title: {json.dumps('Football highlights #shorts')} "
+            f"title: {json.dumps(make_title())} "
             f"categoryId: {json.dumps(YT_CATEGORY_ID)} "
             "} }"
         )
