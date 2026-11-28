@@ -46,8 +46,8 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,DejaVu Sans,74,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,7,0,2,60,60,430,1
-
+Style: Default,DejaVu 
+Sans,74,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,7,0,2,60,60,430,1
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
@@ -111,10 +111,8 @@ Premise: {topic}
 
 Style rules:
 - English, spoken style, second person: one calm, grave narrator talks to "you" in the present tense.
-- The narration MUST be 170-185 words in total (count them), split into 10 to 12 segments. Each segment holds 1 to 3 very short sentences of 3-9 words each.
-- Segment 1 (the hook, MAX 12 words, spoken in under 3 seconds): two very short sentences. Sentence 1: "You" + one boring everyday action + a late-night time (for example "You grab milk at 2 AM.").
-Sentence 2: something suddenly breaks or stops, which means danger has started (for example "Then every alarm stops."). 
-Do not explain anything yet, the viewer must want to know why.
+- The narration MUST be 170-185 words in total (count them), split into 11 to 13 segments. Each segment holds 1 to 3 very short sentences of 3-9 words each.
+- Segments 1 and 2 are the hook, MAX 12 words in total, each segment is ONE short sentence. Segment 1: "You" + one boring everyday action + a late-night time (for example "You grab milk at 2 AM."), with a calm everyday scene as "search". Segment 2: something suddenly breaks or stops, which means danger has started (for example "Then every alarm stops."), with the same place but a first sign of danger as "search" (lights flicker, a pale shape far away). Do not explain anything yet, the viewer must want to know why.
 - Then follow this order:
   1. A warning that explains the threat and how it hunts (for example it cannot see but hears, or it hates light).
   2. The safety around you fails (lights, power, signal), first inside, then outside. Silence gets heavy.
@@ -401,7 +399,7 @@ def ass_time(t):
     return f"{h}:{m:02d}:{sec:02d}.{cs:02d}"
 
 
-def chunk_words(text, max_words=4):
+def chunk_words(text, max_words=3):
     words = text.split()
     return [" ".join(words[i:i + max_words]) for i in range(0, len(words), max_words)]
 
