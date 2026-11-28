@@ -49,6 +49,7 @@ jobs:
           CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
           # Copy BUFFER_CHANNEL_ID exactly the way it is written in run.yml
           BUFFER_CHANNEL_ID: "6aeba9d5e29c69a171640d36"
+          BUFFER_INSTAGRAM_CHANNEL_ID: "6b01aa33ece6dfde5f45494c"
         run: python queue_to_buffer.py
 
       - name: Save topic list back to the repo
