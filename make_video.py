@@ -112,7 +112,9 @@ Premise: {topic}
 Style rules:
 - English, spoken style, second person: one calm, grave narrator talks to "you" in the present tense.
 - The narration MUST be 170-185 words in total (count them), split into 10 to 12 segments. Each segment holds 1 to 3 very short sentences of 3-9 words each.
-- Segment 1 (the hook): a mundane late-night moment, interrupted by something terrifying, in a few words.
+- Segment 1 (the hook, MAX 12 words, spoken in under 3 seconds): two very short sentences. Sentence 1: "You" + one boring everyday action + a late-night time (for example "You grab milk at 2 AM.").
+Sentence 2: something suddenly breaks or stops, which means danger has started (for example "Then every alarm stops."). 
+Do not explain anything yet, the viewer must want to know why.
 - Then follow this order:
   1. A warning that explains the threat and how it hunts (for example it cannot see but hears, or it hates light).
   2. The safety around you fails (lights, power, signal), first inside, then outside. Silence gets heavy.
