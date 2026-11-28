@@ -278,7 +278,8 @@ def make_audio(text, path, voice=None):
 
 def apply_fx(src, dst, fx):
     """Run the character's FFmpeg effect and save a 44.1 kHz mono mp3."""
-    af = f"aresample=44100,{fx},aresample=44100"
+    af = f"aresample=44100,
+{fx},aresample=44100,apad=pad_dur=0.4"
     r = subprocess.run(
         ["ffmpeg", "-y", "-i", str(src), "-af", af, "-ar", "44100", "-ac", "1",
          "-c:a", "libmp3lame", "-b:a", "128k", str(dst)],
