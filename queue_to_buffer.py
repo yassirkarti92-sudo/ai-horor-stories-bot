@@ -1,7 +1,6 @@
 import os
 import json
 import sys
-import random
 import urllib.request
 import urllib.error
 import hashlib
@@ -15,6 +14,7 @@ import cloudinary.uploader
 # ---------------- Configuration ----------------
 BUFFER_KEY = os.environ["BUFFER_API_KEY"]
 CHANNEL_ID = os.environ["BUFFER_CHANNEL_ID"]              # TikTok
+IG_CHANNEL_ID = os.environ.get("BUFFER_INSTAGRAM_CHANNEL_ID", "")  # Instagram Reels (optional)
 YT_CHANNEL_ID = os.environ.get("YOUTUBE_CHANNEL_ID", "")  # YouTube Shorts (optional)
 YT_CATEGORY_ID = "17"                                      # 17 = Sports
 
@@ -31,13 +31,7 @@ POST_MODE = "shift"
 SHIFT_HOURS = 2
 START_DATE = datetime(2026, 11, 11, tzinfo=timezone.utc)   # day 0 for "shift"
 
-BASE_TAGS = ["#football", "#fyp"]
-TAG_POOL = [
-    "#soccer", "#goals", "#skills", "#footballtiktok", "#footballedits",
-    "#highlights", "#viral", "#foryou", "#footballreels",
-    "#footballlover", "#soccerplayer", "#dribbling", "#bestgoals",
-]
-EXTRA_TAGS = 3
+DEFAULT_CAPTION = "#horror #scarystories #survival #creepy #storytime"
 
 cloudinary.config(
     cloud_name=os.environ["CLOUDINARY_CLOUD_NAME"],
@@ -49,9 +43,12 @@ cloudinary.config(
 
 # ---------------- Helpers ----------------
 def make_caption():
-    tags = BASE_TAGS + random.sample(TAG_POOL, EXTRA_TAGS)
-    random.shuffle(tags)
-    return " ".join(tags)
+    """Use the caption file that make_video.py writes next to the video."""
+    for txt in sorted(VIDEO_DIR.glob("*.txt")):
+        text = txt.read_text(encoding="utf-8").strip()
+        if text:
+            return text
+    return DEFAULT_CAPTION
 
 
 def due_time():
@@ -86,13 +83,15 @@ def buffer_request(query):
         raise RuntimeError(f"Buffer HTTP {e.code}: {e.read().decode()[:500]}")
 
 
-def create_post(video_url, channel_id, youtube=False):
+def create_post(video_url, channel_id, youtube=False, instagram=False):
     if POST_MODE == "shift":
         mode_lines = f"mode: customScheduled\n            dueAt: {json.dumps(due_time())}"
     else:
         mode_lines = "mode: shareNow"
 
     meta = ""
+    if instagram:
+        meta = "metadata: { instagram: { type: reel, shouldShareToFeed: true } }"
     if youtube:
         meta = (
             "metadata: { youtube: { "
@@ -187,14 +186,17 @@ for video, digest in pending[:MAX_VIDEOS]:
     )
     video_url = upload["secure_url"]
 
-    targets = [(CHANNEL_ID, False, "TikTok")]
+    # (channel id, is_youtube, is_instagram, name)
+    targets = [(CHANNEL_ID, False, False, "TikTok")]
+    if IG_CHANNEL_ID:
+        targets.append((IG_CHANNEL_ID, False, True, "Instagram"))
     if YT_CHANNEL_ID:
-        targets.append((YT_CHANNEL_ID, True, "YouTube"))
+        targets.append((YT_CHANNEL_ID, True, False, "YouTube"))
 
-    for channel_id, is_yt, name in targets:
+    for channel_id, is_yt, is_ig, name in targets:
         print(f"Sending video to Buffer ({name})...")
         try:
-            result = create_post(video_url, channel_id, youtube=is_yt)
+            result = create_post(video_url, channel_id, youtube=is_yt, instagram=is_ig)
 
             if result.get("errors"):
                 raise RuntimeError(str(result["errors"]))
@@ -203,8 +205,8 @@ for video, digest in pending[:MAX_VIDEOS]:
             if not post.get("post"):
                 raise RuntimeError(post.get("message", "Buffer did not confirm the post."))
         except RuntimeError as e:
-            if is_yt:
-                print(f"YouTube skipped: {e}")   # YouTube failure must not stop TikTok
+            if name != "TikTok":
+                print(f"{name} skipped: {e}")   # a failure here must not stop TikTok
                 continue
             raise
 
