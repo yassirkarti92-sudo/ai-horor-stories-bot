@@ -22,7 +22,9 @@ STATE_FILE = Path("buffer_posted.json")
 MAX_VIDEOS = 1
 
 CLOUDINARY_FOLDER = "football"
-KEEP_DAYS = 2                      # delete Cloudinary videos older than this
+# Videos older than this are deleted at the end of every run.
+# Keep it at 2 so videos scheduled in Buffer are never deleted before they post.
+KEEP_DAYS = 2
 
 # "now"   = post immediately when the run happens
 # "shift" = schedule the post +SHIFT_HOURS later every day (wraps after 24/SHIFT_HOURS days)
