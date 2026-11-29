@@ -13,10 +13,9 @@ import cloudinary.uploader
 
 # ---------------- Configuration ----------------
 BUFFER_KEY = os.environ["BUFFER_API_KEY"]
-CHANNEL_ID = os.environ["BUFFER_CHANNEL_ID"]              # TikTok
-IG_CHANNEL_ID = os.environ.get("BUFFER_INSTAGRAM_CHANNEL_ID", "")  # Instagram Reels (optional)
-YT_CHANNEL_ID = os.environ.get("YOUTUBE_CHANNEL_ID", "")  # YouTube Shorts (optional)
-YT_CATEGORY_ID = "24"                                      # 24 = Entertainment
+IG_CHANNEL_ID = os.environ.get("BUFFER_INSTAGRAM_CHANNEL_ID", "")  # Instagram Reels
+YT_CHANNEL_ID = os.environ.get("YOUTUBE_CHANNEL_ID", "")           # YouTube Shorts
+YT_CATEGORY_ID = "24"                                              # 24 = Entertainment
 
 VIDEO_DIR = Path("downloads")
 STATE_FILE = Path("buffer_posted.json")
@@ -185,6 +184,17 @@ if not pending:
     cleanup_cloudinary()
     sys.exit(0)
 
+# (channel id, is_youtube, is_instagram, name) - no TikTok
+targets = []
+if IG_CHANNEL_ID:
+    targets.append((IG_CHANNEL_ID, False, True, "Instagram"))
+if YT_CHANNEL_ID:
+    targets.append((YT_CHANNEL_ID, True, False, "YouTube"))
+
+if not targets:
+    sys.exit("No channel configured (BUFFER_INSTAGRAM_CHANNEL_ID / YOUTUBE_CHANNEL_ID).")
+
+failed_all = False
 for video, digest in pending[:MAX_VIDEOS]:
     print(f"Uploading {video.name} to Cloudinary...")
     upload = cloudinary.uploader.upload(
@@ -194,13 +204,7 @@ for video, digest in pending[:MAX_VIDEOS]:
     )
     video_url = upload["secure_url"]
 
-    # (channel id, is_youtube, is_instagram, name)
-    targets = [(CHANNEL_ID, False, False, "TikTok")]
-    if IG_CHANNEL_ID:
-        targets.append((IG_CHANNEL_ID, False, True, "Instagram"))
-    if YT_CHANNEL_ID:
-        targets.append((YT_CHANNEL_ID, True, False, "YouTube"))
-
+    sent = 0
     for channel_id, is_yt, is_ig, name in targets:
         print(f"Sending video to Buffer ({name})...")
         try:
@@ -213,17 +217,21 @@ for video, digest in pending[:MAX_VIDEOS]:
             if not post.get("post"):
                 raise RuntimeError(post.get("message", "Buffer did not confirm the post."))
         except RuntimeError as e:
-            if name != "TikTok":
-                print(f"{name} skipped: {e}")   # a failure here must not stop TikTok
-                continue
-            raise
+            print(f"{name} skipped: {e}")   # one platform failing must not stop the other
+            continue
 
+        sent += 1
         print(f"Successfully sent to Buffer ({name})!")
         print("Post ID:", post["post"]["id"])
         print("Due at:", post["post"].get("dueAt"))
 
-    posted.append(digest)
-    STATE_FILE.write_text(json.dumps(posted, indent=2))
+    if sent:
+        posted.append(digest)
+        STATE_FILE.write_text(json.dumps(posted, indent=2))
+    else:
+        failed_all = True
 
 cleanup_cloudinary()
+if failed_all:
+    sys.exit("Video was not sent to any channel.")
 print("Finished.")
