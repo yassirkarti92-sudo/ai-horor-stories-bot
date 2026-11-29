@@ -111,12 +111,15 @@ Premise: {topic}
 
 Style rules:
 - English, spoken style, second person: one calm, grave narrator talks to "you" in the present tense.
+- VERY SIMPLE WORDS. Write like talking to a 12-year-old. No rare, technical or poetic words (no "corridor", "scraping", "echoes", "silhouette", "ominous"). Use "hallway", "scratching", "shadow".
+- Everything must be clear: the viewer must always know WHERE you are, WHAT is happening and WHAT the danger is. Never mention something (storm, waves, engines, noise...) that was not set up before.
+- Pick ONE everyday place from the premise (store, gas station, bus, apartment, school...) and stay in it the whole story.
 - The narration MUST be 170-185 words in total (count them), split into 11 to 13 segments. Each segment holds 1 to 3 very short sentences of 3-9 words each.
-- Segments 1 and 2 are the hook, MAX 12 words in total, each segment is ONE short sentence. Segment 1: "You" + one boring everyday action + a late-night time (for example "You grab milk at 2 AM."), with a calm everyday scene as "search". Segment 2: something suddenly breaks or stops, which means danger has started (for example "Then every alarm stops."), with the same place but a first sign of danger as "search" (lights flicker, a pale shape far away). Do not explain anything yet, the viewer must want to know why.
+- Segments 1 and 2 are the hook, MAX 12 words in total, each ONE short sentence. Segment 1: "You" + one boring everyday action + a late-night time + the place (for example "You buy snacks at a gas station at 2 AM."). Segment 2: something simple and clear goes wrong (for example "Then all the lights go out.").
 - The "search" of segment 1 is the most important picture of the video: ONE clear subject in the center (a lone stick figure), a single bright light source, strong contrast against a very dark background, the lower third of the picture left dark and empty.
 - Then follow this order:
-  1. A warning that explains the threat and how it hunts (for example it cannot see but hears, or it hates light).
-  2. The safety around you fails (lights, power, signal), first inside, then outside. Silence gets heavy.
+  1. A clear warning: what the creature is like and how it hunts in ONE simple idea (for example "It can't see. It hears everything.").
+  2. The safety around you fails (lights, power, phone signal), first inside, then outside.
   3. "Rule number one:" a clear action to stay safe, with a short consequence.
   4. Distant proof of danger: a far sound that suddenly stops.
   5. "Rule number two:" give up something that makes noise or draws attention.
@@ -124,8 +127,7 @@ Style rules:
   7. A near miss: you almost make a mistake, then "Rule number three:".
   8. A vulnerable person or animal, about to do the one thing that gets everyone killed.
 - The last segment is exactly: "What do you do? Comment below."
-- Use the repeated phrase "Rule number [one/two/three]:" and short, punchy fragments. Simple, physical, high-stakes words.
-- Mix the rules with details that make the place feel real (sounds, objects, the body breathing).
+- Use the repeated phrase "Rule number [one/two/three]:" and short, punchy sentences. Simple, physical, high-stakes words.
 - No greetings, no "subscribe", no emojis, nothing more graphic than a PG-13 horror film.
 - Add "sfx" to at most 5 segments, one of: phone_alert (a phone rings), power_down (lights or power fail), click (a switch or latch), bass_sting (creature glimpse), store_hum (opening scene in a store). Use "" for all other segments.
 - For every segment give "search": a flat 2D illustration scene, 6-12 words, saying who or what is shown, where, and the light (for example "stick figure shopper in a dark store aisle, green exit sign glow"). Never mention text or words in the picture.
@@ -135,7 +137,6 @@ Return ONLY JSON, in this exact shape:
   "caption": "one-line TikTok caption without hashtags",
   "segments": [{{"text": "short sentences", "search": "scene description", "sfx": ""}}]}}
 """
-
 SKIP_WORDS = ("image", "tts", "audio", "live", "embedding", "aqa",
               "imagen", "veo", "robotics", "computer-use", "learnlm", "gemma",
               "omni")
