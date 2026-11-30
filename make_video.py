@@ -2,7 +2,7 @@
 """Space explainer video maker.
 
 topic (topics.csv) -> script (Gemini free API) -> voice (edge-tts)
--> NASA public images -> vertical 1080x1920 mp4 with burned-in captions.
+-> AI images -> vertical 1080x1920 mp4 with burned-in captions + horror cover intro.
 
 Output goes to downloads/ (video + a .txt file with the TikTok caption).
 Env vars: GEMINI_API_KEY (required), GEMINI_MODEL, TTS_VOICE (optional).
@@ -37,6 +37,14 @@ W, H = 1080, 1920
 GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
 RETRY_WAITS = (10, 20, 30)   # seconds to wait after each failed try, per model
 MAX_MODELS = 6               # how many different models to try at most
+
+# cover intro timing (seconds): title flashes fast, then red "it sees you"
+TITLE_END = 0.6
+SEES_END = 2.0
+COVER_END = SEES_END
+COVER_PROMPT = ("huge scary shadow monster with glowing white eyes and long arms "
+                "looming over a tiny stick figure, dark background, horror")
+
 ASS_HEADER = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {W}
@@ -47,6 +55,8 @@ ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Default,DejaVu Sans,84,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,8,2,2,60,60,580,1
+Style: Title,DejaVu Sans,150,&H00FFFFFF,&H00FFFFFF,&H000000FF,&H00000000,-1,0,0,0,100,100,0,0,1,12,3,8,40,40,260,1
+Style: Sees,DejaVu Sans,140,&H000000FF,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,12,3,8,40,40,260,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -112,10 +122,11 @@ Premise: {topic}
 Style rules:
 - English, spoken style, second person: one calm, grave narrator talks to "you" in the present tense.
 - VERY SIMPLE WORDS. Write like talking to a 12-year-old. No rare, technical or poetic words (no "corridor", "scraping", "echoes", "silhouette", "ominous"). Use "hallway", "scratching", "shadow".
+- Write like a real person talks. Write ALL numbers and times as words, never digits or abbreviations: write "two in the morning", NOT "2 AM" or "2:00 a.m.". Write "three o'clock", NOT "3:00". No symbols, no abbreviations.
 - Everything must be clear: the viewer must always know WHERE you are, WHAT is happening and WHAT the danger is. Never mention something (storm, waves, engines, noise...) that was not set up before.
 - Pick ONE everyday place from the premise (store, gas station, bus, apartment, school...) and stay in it the whole story.
 - The narration MUST be 170-185 words in total (count them), split into 11 to 13 segments. Each segment holds 1 to 3 very short sentences of 3-9 words each.
-- Segments 1 and 2 are the hook, MAX 12 words in total, each ONE short sentence. Segment 1: "You" + one boring everyday action + a late-night time + the place (for example "You buy snacks at a gas station at 2 AM."). Segment 2: something simple and clear goes wrong (for example "Then all the lights go out.").
+- Segments 1 and 2 are the hook, MAX 12 words in total, each ONE short sentence. Segment 1: "You" + one boring everyday action + a late-night time + the place (for example "You buy snacks at a gas station at two in the morning."). Segment 2: something simple and clear goes wrong (for example "Then all the lights go out.").
 - The "search" of segment 1 is the most important picture of the video: ONE clear subject in the center (a lone stick figure), a single bright light source, strong contrast against a very dark background, the lower third of the picture left dark and empty.
 - Then follow this order:
   1. A clear warning: what the creature is like and how it hunts in ONE simple idea (for example "It can't see. It hears everything.").
@@ -220,6 +231,44 @@ def gemini_script(topic):
             if attempt <= len(RETRY_WAITS):
                 time.sleep(RETRY_WAITS[attempt - 1])
     sys.exit(f"Gemini failed on all models: {last}")
+
+
+# ---------------------------------------------------------------- spoken text
+_ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight",
+         "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen",
+         "sixteen", "seventeen", "eighteen", "nineteen"]
+_TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy",
+         "eighty", "ninety"]
+
+
+def n2w(n):
+    if n < 20:
+        return _ONES[n]
+    if n < 100:
+        return _TENS[n // 10] + ("-" + _ONES[n % 10] if n % 10 else "")
+    return str(n)
+
+
+def spoken(text):
+    """Make text safe for the TTS voice: '2 AM' -> 'two A M', digits -> words."""
+    def tm(m):
+        h, mi, ap = int(m.group(1)), m.group(2), m.group(3).upper()
+        s = n2w(h)
+        if mi and int(mi):
+            v = int(mi)
+            s += " " + (("oh " + n2w(v)) if v < 10 else n2w(v))
+        return f"{s} {ap} M"
+    text = re.sub(r"\b(\d{1,2})(?::(\d{2}))?\s*([AaPp])\.?[Mm]\b", tm, text)
+    text = re.sub(r"\b\d{1,2}\b", lambda m: n2w(int(m.group())), text)
+    # do not read "Rule number X:" aloud (it stays in the captions)
+    stripped = re.sub(r"\bRule number \w+\s*[:.\-]?\s*", "", text, flags=re.I).strip()
+    return stripped or text
+
+
+def clean_caption(text):
+    """Captions: also fix 'a.m.' style so it reads naturally on screen."""
+    return re.sub(r"\b(\d{1,2}(?::\d{2})?)\s*([AaPp])\.?[Mm]\b",
+                  lambda m: f"{m.group(1)} {m.group(2).upper()}M", text)
 
 
 # ---------------------------------------------------------------- voice
@@ -406,8 +455,13 @@ def chunk_words(text, max_words=3):
     return [" ".join(words[i:i + max_words]) for i in range(0, len(words), max_words)]
 
 
-def build_ass(texts, durs):
+def build_ass(texts, durs, cover=False):
     lines, t0 = [ASS_HEADER.rstrip("\n")], 0.0
+    if cover:
+        lines.append(f"Dialogue: 1,{ass_time(0)},{ass_time(TITLE_END)},Title,,0,0,0,,"
+                     "HORROR\\NSURVIVAL RULES")
+        lines.append(f"Dialogue: 1,{ass_time(TITLE_END)},{ass_time(SEES_END)},Sees,,0,0,0,,"
+                     "IT SEES YOU")
     for text, d in zip(texts, durs):
         chunks = chunk_words(text)
         total = sum(len(c) for c in chunks) or 1
@@ -490,7 +544,7 @@ def add_music(work, base, out, total):
 
 
 def assemble(texts, images, audios, durs, work, out_path, voices=None,
-             sfx_tags=None):
+             sfx_tags=None, cover=None):
     """images/audios: lists of Paths, same length as texts."""
     work = Path(work)
     clips = []
@@ -516,7 +570,8 @@ def assemble(texts, images, audios, durs, work, out_path, voices=None,
     run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "audio.txt",
          "-c:a", "aac", "-b:a", "160k", "narration.m4a"], cwd=work)
 
-    (work / "captions.ass").write_text(build_ass(texts, durs), encoding="utf-8")
+    (work / "captions.ass").write_text(build_ass(texts, durs, bool(cover)),
+                                       encoding="utf-8")
     vf = "ass=captions.ass,fps=30,format=yuv420p"
     sound = build_soundtrack(work, durs, voices) if voices else None
     if sfx_tags:
@@ -533,10 +588,23 @@ def assemble(texts, images, audios, durs, work, out_path, voices=None,
     if m:
         sound = m
         log("  music added")
-    run(["ffmpeg", "-y", "-i", "video_only.mp4", "-i", sound or "narration.m4a",
-         "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-         "-c:a", "aac", "-shortest", "-movflags", "+faststart",
-         str(out_path)], cwd=work)
+    snd = sound or "narration.m4a"
+    if cover:
+        fc = ("[2:v]scale=1080:1920:force_original_aspect_ratio=increase,"
+              "crop=1080:1920,setsar=1,fps=30,format=yuv420p[c];"
+              "[0:v]fps=30,format=yuv420p[v0];"
+              f"[v0][c]overlay=enable='lt(t,{COVER_END})':shortest=1[v1];"
+              "[v1]ass=captions.ass[v]")
+        run(["ffmpeg", "-y", "-i", "video_only.mp4", "-i", snd,
+             "-loop", "1", "-i", str(cover), "-filter_complex", fc,
+             "-map", "[v]", "-map", "1:a", "-c:v", "libx264",
+             "-preset", "veryfast", "-crf", "23", "-c:a", "aac", "-shortest",
+             "-movflags", "+faststart", str(out_path)], cwd=work)
+    else:
+        run(["ffmpeg", "-y", "-i", "video_only.mp4", "-i", snd,
+             "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+             "-c:a", "aac", "-shortest", "-movflags", "+faststart",
+             str(out_path)], cwd=work)
 
 
 # ---------------------------------------------------------------- main
@@ -550,7 +618,7 @@ def main():
 
     script = gemini_script(topic)
     segs = script["segments"]
-    texts = [s["text"].strip() for s in segs]
+    texts = [clean_caption(s["text"].strip()) for s in segs]
     log(f"Script: {len(segs)} sentences, {sum(len(t.split()) for t in texts)} words")
 
     work = Path(tempfile.mkdtemp(prefix="space_"))
@@ -561,7 +629,7 @@ def main():
         raw = work / f"raw{i:02d}.mp3"
         p = work / f"a{i:02d}.mp3"
         log(f"  voice {i + 1}/{len(texts)}: {who}")
-        make_audio(t, raw, voice)
+        make_audio(spoken(t), raw, voice)
         apply_fx(raw, p, fx)
         audios.append(p)
         durs.append(duration(p))
@@ -569,6 +637,13 @@ def main():
     log(f"Narration length: {total:.1f}s")
     if total < 58:
         log("WARNING: shorter than 60s (fine for Shorts, too short for TikTok rewards).")
+
+    cover = work / "cover.jpg"
+    if get_ai_image(COVER_PROMPT, 99, cover):
+        time.sleep(46)
+    else:
+        cover = None
+        log("  no cover image, skipping intro")
 
     images = []
     for i, s in enumerate(segs):
@@ -591,7 +666,7 @@ def main():
             old.unlink()
     out = OUT_DIR / f"space_{stamp}_{slug}.mp4"
     assemble(texts, images, audios, durs, work, out,
-             [sg["voice"] for sg in segs], [sg["sfx"] for sg in segs])
+             [sg["voice"] for sg in segs], [sg["sfx"] for sg in segs], cover)
 
     caption = (f"{script.get('caption', topic).strip()} "
                "#horror #scarystories #survival #creepy #storytime")
