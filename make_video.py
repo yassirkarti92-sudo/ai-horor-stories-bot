@@ -639,12 +639,7 @@ def main():
     if total < 58:
         log("WARNING: shorter than 60s (fine for Shorts, too short for TikTok rewards).")
 
-    cover = work / "cover.jpg"
-    if get_ai_image(COVER_PROMPT, 99, cover):
-        time.sleep(46)
-    else:
-        cover = None
-        log("  no cover image, skipping intro")
+    cover = None
 
     images = []
     for i, s in enumerate(segs):
