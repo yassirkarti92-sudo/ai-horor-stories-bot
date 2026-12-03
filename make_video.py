@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parent
 TOPICS = ROOT / "topics.csv"
 OUT_DIR = ROOT / "downloads"
 MUSIC = ROOT / "music.mp3"
+FIRST_IMAGE = ROOT / "first.png"
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
 VOICE = os.environ.get("TTS_VOICE", "en-US-GuyNeural")
 UA = {"User-Agent": "space-video-bot/1.0"}
@@ -648,6 +649,10 @@ def main():
     images = []
     for i, s in enumerate(segs):
         p = work / f"img{i:02d}.jpg"
+        if i == 0 and FIRST_IMAGE.exists():
+            shutil.copy(FIRST_IMAGE, p)
+            images.append(p)
+            continue
         if not get_ai_image(s["search"], i + 1, p):
             if images:  # reuse previous picture rather than fail
                 shutil.copy(images[-1], p)
