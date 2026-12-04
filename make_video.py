@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Space explainer video maker.
+"""Space explainer video maker (15s version).
 
 topic (topics.csv) -> script (Gemini free API) -> voice (edge-tts)
 -> AI images -> vertical 1080x1920 mp4 with burned-in captions + horror cover intro.
@@ -117,7 +117,7 @@ def http_download(url, path, timeout=90):
 
 
 # ---------------------------------------------------------------- script
-PROMPT = """You write narration for a 65-75 second vertical horror "survival rules" story (TikTok/Shorts).
+PROMPT = """You write narration for a 15 second vertical horror "survival rules" story (TikTok/Shorts).
 Premise: {topic}
 
 Style rules:
@@ -126,22 +126,17 @@ Style rules:
 - Write like a real person talks. Write ALL numbers and times as words, never digits or abbreviations: write "two in the morning", NOT "2 AM" or "2:00 a.m.". Write "three o'clock", NOT "3:00". No symbols, no abbreviations.
 - Everything must be clear: the viewer must always know WHERE you are, WHAT is happening and WHAT the danger is. Never mention something (storm, waves, engines, noise...) that was not set up before.
 - Pick ONE everyday place from the premise (store, gas station, bus, apartment, school...) and stay in it the whole story.
-- The narration MUST be 170-185 words in total (count them), split into 11 to 13 segments. Each segment holds 1 to 3 very short sentences of 3-9 words each.
+- The narration MUST be 28-32 words in total (count them), split into exactly 5 segments. Each segment holds 1 to 2 very short sentences of 3-8 words each.
 - Segments 1 and 2 are the hook, MAX 12 words in total, each ONE short sentence. Segment 1: "You" + one boring everyday action + a late-night time + the place (for example "You buy snacks at a gas station at two in the morning."). Segment 2: something simple and clear goes wrong (for example "Then all the lights go out.").
 - The "search" of segment 1 is the most important picture of the video: ONE clear subject in the center (a lone stick figure), a single bright light source, strong contrast against a very dark background, the lower third of the picture left dark and empty.
 - Then follow this order:
-  1. A clear warning: what the creature is like and how it hunts in ONE simple idea (for example "It can't see. It hears everything.").
-  2. The safety around you fails (lights, power, phone signal), first inside, then outside.
-  3. "Rule number one:" a clear action to stay safe, with a short consequence.
-  4. Distant proof of danger: a far sound that suddenly stops.
-  5. "Rule number two:" give up something that makes noise or draws attention.
-  6. A glimpse of the creature outside, doing something eerie and quiet.
-  7. A near miss: you almost make a mistake, then "Rule number three:".
-  8. A vulnerable person or animal, about to do the one thing that gets everyone killed.
-- The last segment is exactly: "What do you do? Comment below."
-- Use the repeated phrase "Rule number [one/two/three]:" and short, punchy sentences. Simple, physical, high-stakes words.
+  1. Segments 1-2: the hook (as described above).
+  2. Segment 3: a clear warning: what the creature is like and how it hunts in ONE simple idea (for example "It can't see. It hears everything.").
+  3. Segment 4: "Rule number one:" a clear action to stay safe, with a short consequence.
+  4. Segment 5 (last): exactly "What do you do? Comment below."
+- Use the repeated phrase "Rule number one:" and short, punchy sentences. Simple, physical, high-stakes words.
 - No greetings, no "subscribe", no emojis, nothing more graphic than a PG-13 horror film.
-- Add "sfx" to at most 5 segments, one of: phone_alert (a phone rings), power_down (lights or power fail), click (a switch or latch), bass_sting (creature glimpse), store_hum (opening scene in a store). Use "" for all other segments.
+- Add "sfx" to at most 2 segments, one of: phone_alert (a phone rings), power_down (lights or power fail), click (a switch or latch), bass_sting (creature glimpse), store_hum (opening scene in a store). Use "" for all other segments.
 - For every segment give "search": a flat 2D illustration scene, 6-12 words, saying who or what is shown, where, and the light (for example "stick figure shopper in a dark store aisle, green exit sign glow"). Never mention text or words in the picture.
 
 Return ONLY JSON, in this exact shape:
@@ -191,7 +186,7 @@ def parse_script(data):
     obj = json.loads(text)
     segs = [s for s in obj["segments"]
             if s.get("text", "").strip() and s.get("search", "").strip()]
-    if not 6 <= len(segs) <= 14:
+    if not 3 <= len(segs) <= 7:
         raise ValueError(f"unexpected number of segments: {len(segs)}")
     for sg in segs:
         v = str(sg.get("voice", "narrator")).strip().lower()
@@ -636,8 +631,8 @@ def main():
         durs.append(duration(p))
     total = sum(durs)
     log(f"Narration length: {total:.1f}s")
-    if total < 58:
-        log("WARNING: shorter than 60s (fine for Shorts, too short for TikTok rewards).")
+    if total < 12 or total > 17:
+        log("WARNING: not close to 15s.")
 
     cover = None
 
