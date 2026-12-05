@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Space explainer video maker (15s version).
+"""Space explainer video maker (16s, hook text, open loop, riser + silence drop, red key words).
 
 topic (topics.csv) -> script (Gemini free API) -> voice (edge-tts)
--> AI images -> vertical 1080x1920 mp4 with burned-in captions + horror cover intro.
+-> AI images -> vertical 1080x1920 mp4 with burned-in captions + hook text.
 
 Output goes to downloads/ (video + a .txt file with the TikTok caption).
 Env vars: GEMINI_API_KEY (required), GEMINI_MODEL, TTS_VOICE (optional).
@@ -46,6 +46,14 @@ COVER_END = SEES_END
 COVER_PROMPT = ("huge scary shadow monster with glowing white eyes and long arms "
                 "looming over a tiny stick figure, dark background, horror")
 
+# on-screen hook text (not spoken), shown at the start
+HOOK_END = 3.0
+
+# big moment: riser builds up, then music/drone go silent for a moment
+RISER_LEN = 1.5      # seconds of rising sound before the drop
+SILENCE_LEN = 0.8    # seconds with no music/drone (voice only)
+DROP_SEG = 4         # drop happens at the start of segment 5 (index 4), right after the open loop
+
 ASS_HEADER = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {W}
@@ -58,6 +66,7 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
 Style: Default,DejaVu Sans,84,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,8,2,2,60,60,580,1
 Style: Title,DejaVu Sans,150,&H00FFFFFF,&H00FFFFFF,&H000000FF,&H00000000,-1,0,0,0,100,100,0,0,1,12,3,8,40,40,260,1
 Style: Sees,DejaVu Sans,140,&H000000FF,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,12,3,8,40,40,260,1
+Style: Hook,DejaVu Sans,96,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,10,3,8,60,60,640,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -117,7 +126,7 @@ def http_download(url, path, timeout=90):
 
 
 # ---------------------------------------------------------------- script
-PROMPT = """You write narration for a 15 second vertical horror "survival rules" story (TikTok/Shorts).
+PROMPT = """You write narration for a 16 second vertical horror "survival rules" story (TikTok/Shorts).
 Premise: {topic}
 
 Style rules:
@@ -126,23 +135,27 @@ Style rules:
 - Write like a real person talks. Write ALL numbers and times as words, never digits or abbreviations: write "two in the morning", NOT "2 AM" or "2:00 a.m.". Write "three o'clock", NOT "3:00". No symbols, no abbreviations.
 - Everything must be clear: the viewer must always know WHERE you are, WHAT is happening and WHAT the danger is. Never mention something (storm, waves, engines, noise...) that was not set up before.
 - Pick ONE everyday place from the premise (store, gas station, bus, apartment, school...) and stay in it the whole story.
-- The narration MUST be 28-32 words in total (count them), split into exactly 5 segments. Each segment holds 1 to 2 very short sentences of 3-8 words each.
+- The narration MUST be 34-38 words in total (count them), split into exactly 6 segments. Each segment holds 1 to 2 very short sentences of 3-8 words each.
 - Segments 1 and 2 are the hook, MAX 12 words in total, each ONE short sentence. Segment 1: "You" + one boring everyday action + a late-night time + the place (for example "You buy snacks at a gas station at two in the morning."). Segment 2: something simple and clear goes wrong (for example "Then all the lights go out.").
 - The "search" of segment 1 is the most important picture of the video: ONE clear subject in the center (a lone stick figure), a single bright light source, strong contrast against a very dark background, the lower third of the picture left dark and empty.
 - Then follow this order:
-  1. Segments 1-2: the hook (as described above).
+  1. Segment 1: the hook. Segment 2: the lead, something simple goes wrong, so the viewer needs to know what happens next.
   2. Segment 3: a clear warning: what the creature is like and how it hunts in ONE simple idea (for example "It can't see. It hears everything.").
-  3. Segment 4: "Rule number one:" a clear action to stay safe, with a short consequence.
-  4. Segment 5 (last): exactly "What do you do? Comment below."
+  3. Segment 4: an open loop, ONE very short line that creates curiosity (for example "But that is not the worst part." or "Then something knocks twice.").
+  4. Segment 5: "Rule number one:" a clear action to stay safe, with a short consequence.
+  5. Segment 6 (last): exactly "What do you do? Comment below."
 - Use the repeated phrase "Rule number one:" and short, punchy sentences. Simple, physical, high-stakes words.
 - No greetings, no "subscribe", no emojis, nothing more graphic than a PG-13 horror film.
 - Add "sfx" to at most 2 segments, one of: phone_alert (a phone rings), power_down (lights or power fail), click (a switch or latch), bass_sting (creature glimpse), store_hum (opening scene in a store). Use "" for all other segments.
 - For every segment give "search": a flat 2D illustration scene, 6-12 words, saying who or what is shown, where, and the light (for example "stick figure shopper in a dark store aisle, green exit sign glow"). Never mention text or words in the picture.
+- Add "hook": 3 to 6 words of on-screen text that is NOT spoken. One subject plus a problem reminder or a future state. One precise number (digits allowed, for example "3 rules" or "2 AM"). One to three power words (for example "never", "dead", "silent"). No linking words (and, but, so). No punctuation except parentheses and quotes.
+- For every segment give "key": the 1 or 2 most important words of that segment, copied exactly as written in its text (for example "hears" or "lights"). They will be shown in red.
 
 Return ONLY JSON, in this exact shape:
 {{"title": "short title",
+  "hook": "on-screen text",
   "caption": "one-line TikTok caption without hashtags",
-  "segments": [{{"text": "short sentences", "search": "scene description", "sfx": ""}}]}}
+  "segments": [{{"text": "short sentences", "key": "word", "search": "scene description", "sfx": ""}}]}}
 """
 SKIP_WORDS = ("image", "tts", "audio", "live", "embedding", "aqa",
               "imagen", "veo", "robotics", "computer-use", "learnlm", "gemma",
@@ -192,6 +205,7 @@ def parse_script(data):
         v = str(sg.get("voice", "narrator")).strip().lower()
         sg["voice"] = v if v in CHARACTERS else "narrator"
         sg["sfx"] = str(sg.get("sfx", "")).strip().lower()
+        sg["key"] = re.findall(r"[a-z']+", str(sg.get("key", "")).lower())[:3]
     obj["segments"] = segs
     return obj
 
@@ -265,6 +279,16 @@ def clean_caption(text):
     """Captions: also fix 'a.m.' style so it reads naturally on screen."""
     return re.sub(r"\b(\d{1,2}(?::\d{2})?)\s*([AaPp])\.?[Mm]\b",
                   lambda m: f"{m.group(1)} {m.group(2).upper()}M", text)
+
+
+def clean_hook(text):
+    """On-screen hook: no punctuation except ( ) and quotes, uppercase,
+    max 6 words, split in 2 lines where words go together."""
+    words = re.sub(r"[^\w\s()\"']", "", text or "").upper().split()[:6]
+    if len(words) > 3:
+        mid = (len(words) + 1) // 2
+        return " ".join(words[:mid]) + "\\N" + " ".join(words[mid:])
+    return " ".join(words)
 
 
 # ---------------------------------------------------------------- voice
@@ -451,21 +475,38 @@ def chunk_words(text, max_words=3):
     return [" ".join(words[i:i + max_words]) for i in range(0, len(words), max_words)]
 
 
-def build_ass(texts, durs, cover=False):
+def norm_word(w):
+    return re.sub(r"[^a-z']", "", w.lower())
+
+
+def build_ass(texts, durs, cover=False, hook="", keys=None):
+    keys = keys or [[] for _ in texts]
     lines, t0 = [ASS_HEADER.rstrip("\n")], 0.0
     if cover:
         lines.append(f"Dialogue: 1,{ass_time(0)},{ass_time(TITLE_END)},Title,,0,0,0,,"
                      "HORROR\\NSURVIVAL RULES")
         lines.append(f"Dialogue: 1,{ass_time(TITLE_END)},{ass_time(SEES_END)},Sees,,0,0,0,,"
                      "IT SEES YOU")
-    for text, d in zip(texts, durs):
+    if hook:
+        lines.append(f"Dialogue: 2,{ass_time(0)},{ass_time(HOOK_END)},Hook,,0,0,0,,{hook}")
+    for text, d, key in zip(texts, durs, keys):
+        hot = set(key or [])
+        words_all = text.split()
+        if re.match(r"\s*rule number", text, re.I):
+            hot |= {"rule", "number"}
+            if len(words_all) > 2:
+                hot.add(norm_word(words_all[2]))
         chunks = chunk_words(text)
         total = sum(len(c) for c in chunks) or 1
         t = t0
         for c in chunks:
             span = d * len(c) / total
             c = c.replace("{", "(").replace("}", ")")
-            lines.append(f"Dialogue: 0,{ass_time(t)},{ass_time(t + span)},Default,,0,0,0,,{c}")
+            shown = " ".join(
+                ("{\\c&H0000FF&\\fs104}" + w + "{\\r}")
+                if norm_word(w) and norm_word(w) in hot else w
+                for w in c.split())
+            lines.append(f"Dialogue: 0,{ass_time(t)},{ass_time(t + span)},Default,,0,0,0,,{shown}")
             t += span
         t0 += d
     return "\n".join(lines) + "\n"
@@ -480,19 +521,40 @@ def run(cmd, cwd=None):
         sys.exit(1)
 
 
-def build_soundtrack(work, durs, voices):
-    """Mix narration + dark drone + engine rumble + radio static/chirps.
-    Everything is generated by FFmpeg, no download needed. Returns the file
+def drop_time(durs):
+    """Second where the big moment starts (start of segment 5)."""
+    idx = min(DROP_SEG, len(durs) - 1)
+    if idx < 1:
+        return None
+    return sum(durs[:idx])
+
+
+def build_soundtrack(work, durs, voices, fancy=True):
+    """Mix narration + dark drone + radio static/chirps, plus a riser and a
+    short silence before the big moment. Everything is generated by FFmpeg.
+    fancy=False skips the riser/silence (used as a fallback). Returns the file
     name of the mix inside `work`, or None if the mix failed."""
     total = sum(durs) + 0.5
     T = f"{total:.2f}"
+    td = drop_time(durs) if fancy else None
+    drone_vol = f"0.05+0.08*t/{T}"
+    if td is not None:
+        drone_vol = f"({drone_vol})*(1-between(t,{td:.2f},{td + SILENCE_LEN:.2f}))"
     parts = [
         # dark drone: two close low notes beat against each other, louder over time
         f"sine=f=55:d={T}[d1]",
         f"sine=f=58.5:d={T}[d2]",
-        f"[d1][d2]amix=inputs=2:normalize=0,volume='0.05+0.08*t/{T}':eval=frame[drone]",
+        f"[d1][d2]amix=inputs=2:normalize=0,volume='{drone_vol}':eval=frame[drone]",
     ]
     labels = ["[0:a]", "[drone]"]
+    if td is not None and td > 0.3:
+        rl = min(RISER_LEN, td)
+        rms = int((td - rl) * 1000)
+        parts.append(
+            f"aevalsrc='0.5*sin(2*PI*(200*t+300*t*t))':d={rl:.2f}:s=44100,"
+            f"volume='0.3*min(1,t/{rl:.2f})':eval=frame,"
+            f"adelay={rms}|{rms}[riser]")
+        labels.append("[riser]")
     t0 = 0.0
     for i, (d, who) in enumerate(zip(durs, voices)):
         if who in ("dispatcher", "unit"):
@@ -515,32 +577,39 @@ def build_soundtrack(work, durs, voices):
            "-map", "[mix]", "-c:a", "aac", "-b:a", "160k", "soundtrack.m4a"]
     r = subprocess.run(cmd, capture_output=True, text=True, cwd=work)
     if r.returncode != 0:
-        log("Soundtrack mix failed, using the narration only:")
+        log("Soundtrack mix failed:")
         log(r.stderr[-800:])
         return None
     return "soundtrack.m4a"
 
 
-def add_music(work, base, out, total):
-    """Loop music.mp3 under the audio, quiet, with a fade-out. None on failure."""
+def add_music(work, base, out, total, td=None):
+    """Loop music.mp3 under the audio, quiet, with a fade-out, and silent during
+    the drop. Falls back to constant volume, then to no music. None on failure."""
     if not MUSIC.exists():
         log("  music.mp3 not found, skipping music")
         return None
-    r = subprocess.run(
-        ["ffmpeg", "-y", "-i", base, "-stream_loop", "-1", "-i", str(MUSIC),
-         "-filter_complex",
-         "[1:a]volume=0.15[m];[0:a][m]amix=inputs=2:normalize=0:duration=first[a];"
-         f"[a]afade=t=out:st={max(total - 1.5, 0):.2f}:d=1.5[o]",
-         "-map", "[o]", "-c:a", "aac", "-b:a", "160k", out],
-        capture_output=True, text=True, cwd=work)
-    if r.returncode != 0:
-        log("  music mix failed, skipping:", r.stderr[-300:])
-        return None
-    return out
+    exprs = []
+    if td is not None:
+        exprs.append(f"0.15*(1-between(t,{td:.2f},{td + SILENCE_LEN:.2f}))")
+    exprs.append("0.15")
+    for expr in exprs:
+        r = subprocess.run(
+            ["ffmpeg", "-y", "-i", base, "-stream_loop", "-1", "-i", str(MUSIC),
+             "-filter_complex",
+             f"[1:a]volume='{expr}':eval=frame[m];"
+             "[0:a][m]amix=inputs=2:normalize=0:duration=first[a];"
+             f"[a]afade=t=out:st={max(total - 1.5, 0):.2f}:d=1.5[o]",
+             "-map", "[o]", "-c:a", "aac", "-b:a", "160k", out],
+            capture_output=True, text=True, cwd=work)
+        if r.returncode == 0:
+            return out
+        log("  music mix failed, trying simpler:", r.stderr[-300:])
+    return None
 
 
 def assemble(texts, images, audios, durs, work, out_path, voices=None,
-             sfx_tags=None, cover=None):
+             sfx_tags=None, cover=None, hook="", keys=None):
     """images/audios: lists of Paths, same length as texts."""
     work = Path(work)
     clips = []
@@ -566,10 +635,15 @@ def assemble(texts, images, audios, durs, work, out_path, voices=None,
     run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "audio.txt",
          "-c:a", "aac", "-b:a", "160k", "narration.m4a"], cwd=work)
 
-    (work / "captions.ass").write_text(build_ass(texts, durs, bool(cover)),
+    (work / "captions.ass").write_text(build_ass(texts, durs, bool(cover), hook, keys),
                                        encoding="utf-8")
     vf = "ass=captions.ass,fps=30,format=yuv420p"
-    sound = build_soundtrack(work, durs, voices) if voices else None
+    sound = None
+    if voices:
+        sound = build_soundtrack(work, durs, voices)
+        if not sound:
+            log("  retrying soundtrack without riser/silence")
+            sound = build_soundtrack(work, durs, voices, fancy=False)
     if sfx_tags:
         events, t0 = [], 0.0
         for d, tag in zip(durs, sfx_tags):
@@ -580,7 +654,8 @@ def assemble(texts, images, audios, durs, work, out_path, voices=None,
         if mix_sfx(base, events, work / "final_audio.m4a", work):
             sound = "final_audio.m4a"
             log(f"  sfx added: {events}")
-    m = add_music(work, sound or "narration.m4a", "with_music.m4a", sum(durs))
+    m = add_music(work, sound or "narration.m4a", "with_music.m4a", sum(durs),
+                  drop_time(durs))
     if m:
         sound = m
         log("  music added")
@@ -615,7 +690,9 @@ def main():
     script = gemini_script(topic)
     segs = script["segments"]
     texts = [clean_caption(s["text"].strip()) for s in segs]
+    hook = clean_hook(script.get("hook", ""))
     log(f"Script: {len(segs)} sentences, {sum(len(t.split()) for t in texts)} words")
+    log(f"Hook: {hook!r}")
 
     work = Path(tempfile.mkdtemp(prefix="space_"))
     audios, durs = [], []
@@ -631,8 +708,8 @@ def main():
         durs.append(duration(p))
     total = sum(durs)
     log(f"Narration length: {total:.1f}s")
-    if total < 12 or total > 17:
-        log("WARNING: not close to 15s.")
+    if total < 14 or total > 19:
+        log("WARNING: not close to 16s.")
 
     cover = None
 
@@ -661,7 +738,8 @@ def main():
             old.unlink()
     out = OUT_DIR / f"space_{stamp}_{slug}.mp4"
     assemble(texts, images, audios, durs, work, out,
-             [sg["voice"] for sg in segs], [sg["sfx"] for sg in segs], cover)
+             [sg["voice"] for sg in segs], [sg["sfx"] for sg in segs], cover, hook,
+             [sg["key"] for sg in segs])
 
     caption = (f"{script.get('caption', topic).strip()} "
                "#horror #scarystories #survival #creepy #storytime")
