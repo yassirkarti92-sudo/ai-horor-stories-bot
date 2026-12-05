@@ -129,27 +129,34 @@ def http_download(url, path, timeout=90):
 PROMPT = """You write narration for a 16 second vertical horror "survival rules" story (TikTok/Shorts).
 Premise: {topic}
 
-Style rules:
+STORY RULES
 - English, spoken style, second person: one calm, grave narrator talks to "you" in the present tense.
-- VERY SIMPLE WORDS. Write like talking to a 12-year-old. No rare, technical or poetic words (no "corridor", "scraping", "echoes", "silhouette", "ominous"). Use "hallway", "scratching", "shadow".
-- Write like a real person talks. Write ALL numbers and times as words, never digits or abbreviations: write "two in the morning", NOT "2 AM" or "2:00 a.m.". Write "three o'clock", NOT "3:00". No symbols, no abbreviations.
-- Everything must be clear: the viewer must always know WHERE you are, WHAT is happening and WHAT the danger is. Never mention something (storm, waves, engines, noise...) that was not set up before.
+- VERY SIMPLE WORDS, like talking to a 12-year-old. No rare, technical or poetic words (no "corridor", "scraping", "echoes", "silhouette", "ominous"). Use "hallway", "scratching", "shadow".
 - Pick ONE everyday place from the premise (store, gas station, bus, apartment, school...) and stay in it the whole story.
-- The narration MUST be 34-38 words in total (count them), split into exactly 6 segments. Each segment holds 1 to 2 very short sentences of 3-8 words each.
-- Segments 1 and 2 are the hook, MAX 12 words in total, each ONE short sentence. Segment 1: "You" + one boring everyday action + a late-night time + the place (for example "You buy snacks at a gas station at two in the morning."). Segment 2: something simple and clear goes wrong (for example "Then all the lights go out.").
-- The "search" of segment 1 is the most important picture of the video: ONE clear subject in the center (a lone stick figure), a single bright light source, strong contrast against a very dark background, the lower third of the picture left dark and empty.
-- Then follow this order:
-  1. Segment 1: the hook. Segment 2: the lead, something simple goes wrong, so the viewer needs to know what happens next.
-  2. Segment 3: a clear warning: what the creature is like and how it hunts in ONE simple idea (for example "It can't see. It hears everything.").
-  3. Segment 4: an open loop, ONE very short line that creates curiosity (for example "But that is not the worst part." or "Then something knocks twice.").
-  4. Segment 5: "Rule number one:" a clear action to stay safe, with a short consequence.
-  5. Segment 6 (last): exactly "What do you do? Comment below."
-- Use the repeated phrase "Rule number one:" and short, punchy sentences. Simple, physical, high-stakes words.
+- Everything must be clear: the viewer always knows WHERE you are, WHAT is happening and WHAT the danger is. Never mention something (storm, waves, engines, noise...) that was not set up in an earlier segment.
+- In the segment "text" fields, write ALL numbers and times as words ("two in the morning", "three o'clock"), never digits, symbols or abbreviations. The "hook" field below is the only exception.
 - No greetings, no "subscribe", no emojis, nothing more graphic than a PG-13 horror film.
-- Add "sfx" to at most 2 segments, one of: phone_alert (a phone rings), power_down (lights or power fail), click (a switch or latch), bass_sting (creature glimpse), store_hum (opening scene in a store). Use "" for all other segments.
-- For every segment give "search": a flat 2D illustration scene, 6-12 words, saying who or what is shown, where, and the light (for example "stick figure shopper in a dark store aisle, green exit sign glow"). Never mention text or words in the picture.
-- Add "hook": 3 to 6 words of on-screen text that is NOT spoken. One subject plus a problem reminder or a future state. One precise number (digits allowed, for example "3 rules" or "2 AM"). One to three power words (for example "never", "dead", "silent"). No linking words (and, but, so). No punctuation except parentheses and quotes.
-- For every segment give "key": the 1 or 2 most important words of that segment, copied exactly as written in its text (for example "hears" or "lights"). They will be shown in red.
+
+LENGTH
+- Exactly 6 segments, 34-38 words in total across all segment "text" fields (count them).
+- Each segment has 1 or 2 very short sentences of 3-8 words each (segment 6 is the only exception).
+
+SEGMENTS, in this exact order
+1. Opening: "You" + one boring everyday action + a late-night time + the place. ONE sentence. Example: "You buy snacks at a gas station at two in the morning."
+2. Lead: something simple and clear goes wrong, so the viewer needs to know what happens next. ONE sentence. Example: "Then all the lights go out." Segments 1 and 2 together have MAX 12 words.
+3. Warning: what the creature is like and how it hunts, in ONE simple idea. Example: "It can't see. It hears everything."
+4. Open loop: ONE very short line that creates curiosity, using only things already set up. It must not add a new object or creature. Examples: "But that is not the worst part." "And it gets closer."
+5. Rule: starts with "Rule number one:" followed by a clear action to stay safe and a short consequence.
+6. Closing: exactly "What do you do? Comment below."
+
+Use short, punchy sentences with simple, physical, high-stakes words.
+
+FIELDS
+- "sfx": use it on at most 2 segments, one of: phone_alert (a phone rings), power_down (lights or power fail), click (a switch or latch), bass_sting (creature glimpse), store_hum (opening scene in a store). Use "" for all other segments.
+- "search": a flat 2D illustration scene, 6-12 words, saying who or what is shown, where, and the light. Example: "stick figure shopper in a dark store aisle, green exit sign glow". Never mention text or words in the picture. The "search" of segment 1 is the most important picture of the video: ONE clear subject in the center (a lone stick figure), a single bright light source, strong contrast against a very dark background, the lower third of the picture left dark and empty.
+- "key": the 1 or 2 most important words of that segment, copied exactly as written in its "text". They are shown in red. Never use "rule", "number" or "one" from "Rule number one:"; in segment 5 pick a word from the safety action.
+- "hook": on-screen text shown for the first 3 seconds. It is NOT spoken and NOT part of the segments. 3 to 6 words about this story: one subject plus a problem reminder or a future state, one precise number (digits allowed, for example "3 rules" or "2 AM"), and one to three power words (for example "never", "dead", "silent"). No linking words (and, but, so). No punctuation except parentheses and quotes.
+- "caption": one line for TikTok, no hashtags.
 
 Return ONLY JSON, in this exact shape:
 {{"title": "short title",
