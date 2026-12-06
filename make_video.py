@@ -39,10 +39,10 @@ GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
 RETRY_WAITS = (10, 20, 30)   # seconds to wait after each failed try, per model
 MAX_MODELS = 6               # how many different models to try at most
 
-# cover intro timing (seconds): title flashes fast, then red "it sees you"
+# cover flash: first.png is shown only for the very first frame
 TITLE_END = 0.6
 SEES_END = 2.0
-COVER_END = SEES_END
+COVER_END = 0.01
 COVER_PROMPT = ("huge scary shadow monster with glowing white eyes and long arms "
                 "looming over a tiny stick figure, dark background, horror")
 
@@ -642,7 +642,8 @@ def assemble(texts, images, audios, durs, work, out_path, voices=None,
     run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "audio.txt",
          "-c:a", "aac", "-b:a", "160k", "narration.m4a"], cwd=work)
 
-    (work / "captions.ass").write_text(build_ass(texts, durs, bool(cover), hook, keys),
+    # cover flash has no title text, only the hook + captions
+    (work / "captions.ass").write_text(build_ass(texts, durs, False, hook, keys),
                                        encoding="utf-8")
     vf = "ass=captions.ass,fps=30,format=yuv420p"
     sound = None
@@ -718,15 +719,12 @@ def main():
     if total < 14 or total > 19:
         log("WARNING: not close to 16s.")
 
-    cover = None
+    # first.png flashes for one frame at the very start (COVER_END)
+    cover = FIRST_IMAGE if FIRST_IMAGE.exists() else None
 
     images = []
     for i, s in enumerate(segs):
         p = work / f"img{i:02d}.jpg"
-        if i == 0 and FIRST_IMAGE.exists():
-            shutil.copy(FIRST_IMAGE, p)
-            images.append(p)
-            continue
         if not get_ai_image(s["search"], i + 1, p):
             if images:  # reuse previous picture rather than fail
                 shutil.copy(images[-1], p)
