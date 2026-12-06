@@ -62,7 +62,7 @@ jobs:
           git add mode.txt
           if ! git diff --cached --quiet; then
             git commit -m "Set mode"
-            git pull --rebase origin main
+            git pull --rebase -X theirs origin main
             git push
           fi
 
@@ -96,6 +96,7 @@ jobs:
           BUFFER_CHANNEL_ID: "6aeba9d5e29c69a171640d36"
           BUFFER_INSTAGRAM_CHANNEL_ID: "6b01aa33ece6dfde5f45494c"
           YOUTUBE_CHANNEL_ID: "6b0b0ee38541f09ecbd62c34"
+          TIKTOK_CHANNEL_ID: "6b15aa9c5ead0a865d36368c"
         run: python queue_to_buffer.py
 
       - name: Save topic list back to the repo
@@ -106,7 +107,7 @@ jobs:
           git add topics.csv
           if ! git diff --cached --quiet; then
             git commit -m "Update topics"
-            git pull --rebase origin main
+            git pull --rebase -X theirs origin main
             git push
           fi
 
