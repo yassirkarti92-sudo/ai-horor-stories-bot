@@ -2,7 +2,7 @@
 """Horror survival-rules video maker (16s, curiosity hook, open loop, riser + silence drop, red key words).
 
 topic (topics.csv) -> script (Gemini free API) -> expressive voice (edge-tts)
--> AI images -> vertical 1080x1920 mp4 with burned-in captions + hook text.
+-> AI images -> vertical 1080x1920 mp4 with burned-in captions (no hook text).
 
 Output goes to downloads/ (video + a .txt file with the TikTok caption).
 Env vars: GEMINI_API_KEY (required), GEMINI_MODEL, TTS_VOICE (optional).
@@ -46,9 +46,6 @@ MAX_MODELS = 6               # how many different models to try at most
 # cover flash: first.png is shown only for the very first frame
 COVER_END = 0.01
 
-# on-screen hook text (not spoken), shown at the start
-HOOK_END = 3.0
-
 # big moment: riser builds up, then music/drone go silent for a moment
 RISER_LEN = 1.5      # seconds of rising sound before the drop
 SILENCE_LEN = 0.8    # seconds with no music/drone (voice only)
@@ -78,8 +75,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,DejaVu Sans,84,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,8,2,2,60,60,580,1
-Style: Hook,DejaVu Sans,96,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,10,3,8,60,60,640,1
+Style: Default,DejaVu Sans,96,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,10,3,8,60,60,640,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -181,15 +177,15 @@ STORY RULES
 - No greetings, no "subscribe", no emojis, nothing more graphic than a PG-13 horror film.
 
 LENGTH
-- Exactly 6 segments, 34-38 words in total across all segment "text" fields (count them).
+- Exactly 6 segments, 38-44 words in total across all segment "text" fields (count them).
 - Each segment has 1 or 2 very short sentences of 3-8 words each (segment 6 is the only exception).
 
 SEGMENTS, in this exact order
 1. Opening: "You" + a job or one boring everyday action + a late-night time + the place. ONE sentence. Example: "You work as a night guard at the zoo."
-2. Lead: the first thing that feels wrong, clear and simple, with no monster or scream yet. If the premise gives a number of rules, say how many there are here. ONE sentence. Segments 1 and 2 together have MAX 14 words.
-3. Warning: what the danger is like, in ONE simple idea. If the premise gives several rules, give the first rules here, very short, as "Rule number one:" and "Rule number two:".
-4. Open loop: ONE very short line that creates curiosity, using only things already set up. It must not add a new object or creature. If the premise says the last rule saves your life, say that here. Examples: "But that is not the worst part." "The last rule is the one that saves you."
-5. Rule: starts with "Rule number one:" (or the last rule number if the premise gives several rules) followed by a clear, surprising action to stay safe and a short consequence.
+2. Lead: the first thing that feels wrong, plus, if the premise gives a number of rules, the number and that the last one saves your life. Example: "There are three rules. The last one saves your life." Segments 1 and 2 together have MAX 18 words.
+3. If the premise gives several rules: exactly "Rule number one:" followed by one short, clear safe action. Otherwise: warning about the danger.
+4. If the premise gives several rules: exactly "Rule number two:" followed by one short, clear safe action. Otherwise: an open loop line.
+5. The last rule: starts with "Rule number three:" (or "Rule number one:" if the premise has only one rule), followed by a surprising safe action and a short consequence. It must be the most surprising rule.
 6. Closing: exactly "What do you do? Comment below."
 
 Use short, punchy sentences with simple, physical, high-stakes words.
@@ -198,7 +194,7 @@ FIELDS
 - "sfx": use it on at most 2 segments, one of: phone_alert (a phone rings), power_down (lights or power fail), click (a switch or latch), bass_sting (creature glimpse), store_hum (opening scene in a store). Use "" for all other segments.
 - "search": a flat 2D illustration scene, 6-12 words, saying who or what is shown, where, and the light. Example: "stick figure guard in a dark zoo path, flashlight glow". Never mention text or words in the picture. The "search" of segment 1 is the most important picture of the video: ONE clear subject in the center (a lone stick figure), a single bright light source, strong contrast against a very dark background, the lower third of the picture left dark and empty.
 - "key": the 1 or 2 most important words of that segment, copied exactly as written in its "text". They are shown in red. Never use "rule", "number" or "one" from "Rule number one:"; in the rule segments pick a word from the safety action.
-- "hook": on-screen text shown for the first 3 seconds. It is NOT spoken and NOT part of the segments. 3 to 6 words, following the hook style above. Raise ONE unanswered question or hide ONE detail, never reveal the answer. One precise number (digits allowed, for example "3 RULES"), and one to three power words (for example "never", "dead", "saves"). Example for a hidden rule: "3 RULES LAST ONE SAVES YOU". No linking words (and, but, so). No punctuation except parentheses and quotes.
+- "hook": a 3 to 6 word internal label of the story idea (never shown on screen). It is NOT spoken and NOT part of the segments. 3 to 6 words, following the hook style above. Raise ONE unanswered question or hide ONE detail, never reveal the answer. One precise number (digits allowed, for example "3 RULES"), and one to three power words (for example "never", "dead", "saves"). Example for a hidden rule: "3 RULES LAST ONE SAVES YOU". No linking words (and, but, so). No punctuation except parentheses and quotes.
 - "caption": one line for TikTok, no hashtags.
 
 Return ONLY JSON, in this exact shape:
@@ -471,11 +467,9 @@ def norm_word(w):
     return re.sub(r"[^a-z']", "", w.lower())
 
 
-def build_ass(texts, durs, hook="", keys=None):
+def build_ass(texts, durs, keys=None):
     keys = keys or [[] for _ in texts]
     lines, t0 = [ASS_HEADER.rstrip("\n")], 0.0
-    if hook:
-        lines.append(f"Dialogue: 2,{ass_time(0)},{ass_time(HOOK_END)},Hook,,0,0,0,,{hook}")
     for text, d, key in zip(texts, durs, keys):
         hot = set(key or [])
         words_all = text.split()
@@ -622,7 +616,7 @@ def assemble(texts, images, audios, durs, work, out_path, voices=None,
     run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "audio.txt",
          "-c:a", "aac", "-b:a", "160k", "narration.m4a"], cwd=work)
 
-    (work / "captions.ass").write_text(build_ass(texts, durs, hook, keys),
+    (work / "captions.ass").write_text(build_ass(texts, durs, keys),
                                        encoding="utf-8")
     vf = "ass=captions.ass,fps=30,format=yuv420p"
     sound = None
@@ -698,7 +692,7 @@ def main():
         durs.append(duration(p))
     total = sum(durs)
     log(f"Narration length: {total:.1f}s")
-    if total < 14 or total > 19:
+    if total < 14 or total > 21:
         log("WARNING: not close to 16s.")
 
     # first.png flashes for one frame at the very start (COVER_END)
