@@ -15,6 +15,7 @@ import cloudinary.uploader
 BUFFER_KEY = os.environ["BUFFER_API_KEY"]
 IG_CHANNEL_ID = os.environ.get("BUFFER_INSTAGRAM_CHANNEL_ID", "")  # Instagram Reels
 YT_CHANNEL_ID = os.environ.get("YOUTUBE_CHANNEL_ID", "")           # YouTube Shorts
+TT_CHANNEL_ID = os.environ.get("TIKTOK_CHANNEL_ID", "")
 YT_CATEGORY_ID = "24"                                              # 24 = Entertainment
 
 VIDEO_DIR = Path("downloads")
@@ -192,6 +193,8 @@ if IG_CHANNEL_ID:
     targets.append((IG_CHANNEL_ID, False, True, "Instagram"))
 if YT_CHANNEL_ID:
     targets.append((YT_CHANNEL_ID, True, False, "YouTube"))
+if TT_CHANNEL_ID:
+    targets.append((TT_CHANNEL_ID, False, False, "TikTok"))
 
 if not targets:
     sys.exit("No channel configured (BUFFER_INSTAGRAM_CHANNEL_ID / YOUTUBE_CHANNEL_ID).")
