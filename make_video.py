@@ -33,9 +33,9 @@ MUSIC = ROOT / "music.mp3"
 FIRST_IMAGE = ROOT / "first.png"
 HISTORY = ROOT / "hook_history.json"
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
-VOICE = os.environ.get("TTS_VOICE", "en-US-GuyNeural")
-TTS_RATE = "-6%"     # slightly slower = more dramatic
-TTS_PITCH = "-2Hz"
+VOICE = os.environ.get("TTS_VOICE", "en-US-AndrewNeural")
+TTS_RATE = "-10%"
+TTS_PITCH = "-4Hz"
 UA = {"User-Agent": "space-video-bot/1.0"}
 FPS = 30
 W, H = 1080, 1920
@@ -49,7 +49,7 @@ COVER_END = 0.01
 # big moment: riser builds up, then music/drone go silent for a moment
 RISER_LEN = 1.5      # seconds of rising sound before the drop
 SILENCE_LEN = 0.8    # seconds with no music/drone (voice only)
-DROP_SEG = 4         # drop happens at the start of segment 5 (index 4), right after the open loop
+DROP_SEG = 5         # drop happens at the start of segment 5 (index 4), right after the open loop
 
 # hook mechanisms (not contents): the bot rotates them so videos never feel the same
 HOOK_STYLES = [
@@ -161,7 +161,7 @@ def http_download(url, path, timeout=90):
 
 
 # ---------------------------------------------------------------- script
-PROMPT = """You write narration for a 16 second vertical horror "survival rules" story (TikTok/Shorts).
+PROMPT = """You write narration for a 30 second vertical horror "survival rules" story (TikTok/Shorts).
 Premise: {topic}
 
 HOOK STYLE FOR THIS VIDEO (follow the mechanism, invent all details yourself): {style}
@@ -177,16 +177,17 @@ STORY RULES
 - No greetings, no "subscribe", no emojis, nothing more graphic than a PG-13 horror film.
 
 LENGTH
-- Exactly 6 segments, 38-44 words in total across all segment "text" fields (count them).
-- Each segment has 1 or 2 very short sentences of 3-8 words each (segment 6 is the only exception).
+- Exactly 7 segments, 54-58 words in total across all segment "text" fields (count them).
+- Each segment has 1 or 2 very short sentences of 3-8 words each (segment 7 is the only exception).
 
 SEGMENTS, in this exact order
 1. Opening: "You" + a job or one boring everyday action + a late-night time + the place. ONE sentence. Example: "You work as a night guard at the zoo."
 2. Lead: the first thing that feels wrong, plus, if the premise gives a number of rules, the number and that the last one saves your life. Example: "There are three rules. The last one saves your life." Segments 1 and 2 together have MAX 18 words.
 3. If the premise gives several rules: exactly "Rule number one:" followed by one short, clear safe action. Otherwise: warning about the danger.
-4. If the premise gives several rules: exactly "Rule number two:" followed by one short, clear safe action. Otherwise: an open loop line.
-5. The last rule: starts with "Rule number three:" (or "Rule number one:" if the premise has only one rule), followed by a surprising safe action and a short consequence. It must be the most surprising rule.
-6. Closing: exactly "What do you do? Comment below."
+4. RE-HOOK: ONE short sentence of 4-8 words. Something creepy happens right now from a place you cannot see, for example a whisper behind the door, a voice in the wall, or a knock from inside. Never explain it. Example: "Then... someone whispers behind the door."
+5. If the premise gives several rules: exactly "Rule number two:" followed by one short, clear safe action. Otherwise: an open loop line.
+6. The last rule: starts with "Rule number three:" (or "Rule number one:" if the premise has only one rule), followed by a surprising safe action and a short consequence. It must be the most surprising rule.
+7. Closing: exactly "What do you do? Comment below."
 
 Use short, punchy sentences with simple, physical, high-stakes words.
 
@@ -343,9 +344,10 @@ def clean_hook(text):
 # voice name for edge-tts + FFmpeg audio effect for each speaker
 CHARACTERS = {
     # expressive narrator: no pitch-down, no heavy echo
-    "narrator": ("en-US-AndrewMultilingualNeural",
+    "narrator": ("en-US-AndrewNeural",
                  "acompressor=threshold=-18dB:ratio=3,"
-                 "equalizer=f=120:t=q:w=1:g=2"),
+                 "equalizer=f=120:t=q:w=1:g=2,"
+                 "aecho=0.8:0.6:60:0.2"),
     "dispatcher": ("en-US-JennyNeural",
                    "highpass=f=450,lowpass=f=2800,"
                    "acompressor=threshold=-20dB:ratio=6,"
@@ -692,8 +694,8 @@ def main():
         durs.append(duration(p))
     total = sum(durs)
     log(f"Narration length: {total:.1f}s")
-    if total < 14 or total > 21:
-        log("WARNING: not close to 16s.")
+    if total < 26 or total > 33:
+        log("WARNING: not close to 30s.")
 
     # first.png flashes for one frame at the very start (COVER_END)
     cover = FIRST_IMAGE if FIRST_IMAGE.exists() else None
