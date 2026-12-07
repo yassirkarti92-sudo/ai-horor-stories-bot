@@ -48,6 +48,7 @@ COVER_END = 0.01
 
 # big moment: riser builds up, then music/drone go silent for a moment
 RISER_LEN = 1.5      # seconds of rising sound before the drop
+GLASS_LEN = 1.5      # seconds of breaking glass before the voice
 SILENCE_LEN = 0.8    # seconds with no music/drone (voice only)
 DROP_SEG = 5         # drop happens at the start of segment 5 (index 4), right after the open loop
 
@@ -411,8 +412,16 @@ def apply_fx(src, dst, fx):
             capture_output=True, text=True, check=True)
 
 
-def duration(path):
-    out = subprocess.run(
+def lead_pad(path, secs):
+    tmp = Path(path).with_suffix(".pad.mp3")
+    ms = int(secs * 1000)
+    subprocess.run(["ffmpeg", "-y", "-i", str(path), "-af", f"adelay={ms}|{ms}",
+                    "-ar", "44100", "-ac", "1", "-c:a", "libmp3lame",
+                    "-b:a", "128k", str(tmp)], capture_output=True, check=True)
+    os.replace(tmp, path)
+
+
+def duration(path):    out = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration",
          "-of", "csv=p=0", str(path)],
         capture_output=True, text=True, check=True).stdout.strip()
@@ -472,8 +481,8 @@ def norm_word(w):
 def build_ass(texts, durs, keys=None):
     keys = keys or [[] for _ in texts]
     lines, t0 = [ASS_HEADER.rstrip("\n")], 0.0
-    for text, d, key in zip(texts, durs, keys):
-        hot = set(key or [])
+    for idx, (text, d, key) in enumerate(zip(texts, durs, keys)):
+        lead = GLASS_LEN if idx == 0 else 0.0        hot = set(key or [])
         words_all = text.split()
         if re.match(r"\s*rule number", text, re.I):
             hot |= {"rule", "number"}
@@ -481,9 +490,9 @@ def build_ass(texts, durs, keys=None):
                 hot.add(norm_word(words_all[2]))
         chunks = chunk_words(text)
         total = sum(len(c) for c in chunks) or 1
-        t = t0
+        t = t0 + lead
         for c in chunks:
-            span = d * len(c) / total
+            span = (d - lead) * len(c) / total
             c = c.replace("{", "(").replace("}", ")")
             shown = " ".join(
                 ("{\\c&H0000FF&\\fs104}" + w + "{\\r}")
@@ -530,7 +539,16 @@ def build_soundtrack(work, durs, voices, fancy=True):
         f"[d1][d2]amix=inputs=2:normalize=0,volume='{drone_vol}':eval=frame[drone]",
     ]
     labels = ["[0:a]", "[drone]"]
-    if td is not None and td > 0.3:
+    parts.append("anoisesrc=color=white:a=0.8:r=44100:d=1.5,highpass=f=2000,"
+                 "volume='exp(-5*t)':eval=frame[g1]")
+    parts.append("anoisesrc=color=brown:a=0.9:r=44100:d=0.3,"
+                 "volume='exp(-20*t)':eval=frame[g2]")
+    labels += ["[g1]", "[g2]"]
+    for k, (f, ms) in enumerate([(3300, 60), (4400, 170), (5600, 300),
+                                 (3900, 450), (5000, 620), (4700, 800)]):
+        parts.append(f"aevalsrc='0.5*sin(2*PI*{f}*t)*exp(-25*t)':d=0.25:s=44100,"
+                     f"adelay={ms}|{ms}[g{k + 3}]")
+        labels.append(f"[g{k + 3}]")    if td is not None and td > 0.3:
         rl = min(RISER_LEN, td)
         rms = int((td - rl) * 1000)
         parts.append(
@@ -690,9 +708,10 @@ def main():
         log(f"  voice {i + 1}/{len(texts)}: {who}")
         make_audio(spoken(t), raw, voice)
         apply_fx(raw, p, fx)
-        audios.append(p)
+        if i == 0:
+            lead_pad(p, GLASS_LEN)        audios.append(p)
         durs.append(duration(p))
-    total = sum(durs)
+    total = sum(durs) - GLASS_LEN
     log(f"Narration length: {total:.1f}s")
     if total < 26 or total > 33:
         log("WARNING: not close to 30s.")
