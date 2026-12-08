@@ -483,7 +483,8 @@ def build_ass(texts, durs, keys=None):
     keys = keys or [[] for _ in texts]
     lines, t0 = [ASS_HEADER.rstrip("\n")], 0.0
     for idx, (text, d, key) in enumerate(zip(texts, durs, keys)):
-        lead = GLASS_LEN if idx == 0 else 0.0        hot = set(key or [])
+        lead = GLASS_LEN if idx == 0 else 0.0
+        hot = set(key or [])
         words_all = text.split()
         if re.match(r"\s*rule number", text, re.I):
             hot |= {"rule", "number"}
@@ -549,7 +550,8 @@ def build_soundtrack(work, durs, voices, fancy=True):
                                  (3900, 450), (5000, 620), (4700, 800)]):
         parts.append(f"aevalsrc='0.5*sin(2*PI*{f}*t)*exp(-25*t)':d=0.25:s=44100,"
                      f"adelay={ms}|{ms}[g{k + 3}]")
-        labels.append(f"[g{k + 3}]")    if td is not None and td > 0.3:
+        labels.append(f"[g{k + 3}]")
+    if td is not None and td > 0.3:
         rl = min(RISER_LEN, td)
         rms = int((td - rl) * 1000)
         parts.append(
@@ -710,7 +712,8 @@ def main():
         make_audio(spoken(t), raw, voice)
         apply_fx(raw, p, fx)
         if i == 0:
-            lead_pad(p, GLASS_LEN)        audios.append(p)
+            lead_pad(p, GLASS_LEN)
+        audios.append(p)
         durs.append(duration(p))
     total = sum(durs) - GLASS_LEN
     log(f"Narration length: {total:.1f}s")
