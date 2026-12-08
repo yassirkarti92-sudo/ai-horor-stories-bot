@@ -421,7 +421,8 @@ def lead_pad(path, secs):
     os.replace(tmp, path)
 
 
-def duration(path):    out = subprocess.run(
+def duration(path):
+    out = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration",
          "-of", "csv=p=0", str(path)],
         capture_output=True, text=True, check=True).stdout.strip()
