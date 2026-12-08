@@ -30,6 +30,7 @@ ROOT = Path(__file__).resolve().parent
 TOPICS = ROOT / "topics.csv"
 OUT_DIR = ROOT / "downloads"
 MUSIC = ROOT / "music.mp3"
+GLASS_FILE = ROOT / "glass.mp3"
 FIRST_IMAGE = ROOT / "first.png"
 HISTORY = ROOT / "hook_history.json"
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
@@ -541,16 +542,12 @@ def build_soundtrack(work, durs, voices, fancy=True):
         f"[d1][d2]amix=inputs=2:normalize=0,volume='{drone_vol}':eval=frame[drone]",
     ]
     labels = ["[0:a]", "[drone]"]
-    parts.append("anoisesrc=color=white:a=0.8:r=44100:d=1.5,highpass=f=2000,"
-                 "volume='exp(-5*t)':eval=frame[g1]")
-    parts.append("anoisesrc=color=brown:a=0.9:r=44100:d=0.3,"
-                 "volume='exp(-20*t)':eval=frame[g2]")
-    labels += ["[g1]", "[g2]"]
-    for k, (f, ms) in enumerate([(3300, 60), (4400, 170), (5600, 300),
-                                 (3900, 450), (5000, 620), (4700, 800)]):
-        parts.append(f"aevalsrc='0.5*sin(2*PI*{f}*t)*exp(-25*t)':d=0.25:s=44100,"
-                     f"adelay={ms}|{ms}[g{k + 3}]")
-        labels.append(f"[g{k + 3}]")
+    extra = []
+    if GLASS_FILE.exists():
+        extra = ["-i", str(GLASS_FILE)]
+        parts.append(f"[1:a]aresample=44100,atrim=0:{GLASS_LEN},"
+                     "asetpts=PTS-STARTPTS[g1]")
+        labels.append("[g1]")
     if td is not None and td > 0.3:
         rl = min(RISER_LEN, td)
         rms = int((td - rl) * 1000)
@@ -576,7 +573,7 @@ def build_soundtrack(work, durs, voices, fancy=True):
         t0 += d
     parts.append("".join(labels) +
                  f"amix=inputs={len(labels)}:normalize=0:duration=first[mix]")
-    cmd = ["ffmpeg", "-y", "-i", "narration.m4a",
+    cmd = ["ffmpeg", "-y", "-i", "narration.m4a", *extra,
            "-filter_complex", ";".join(parts),
            "-map", "[mix]", "-c:a", "aac", "-b:a", "160k", "soundtrack.m4a"]
     r = subprocess.run(cmd, capture_output=True, text=True, cwd=work)
