@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Horror survival-rules video maker (16s, curiosity hook, open loop, riser + silence drop, red key words).
+"""Horror survival-rules video maker: 3D animation rendered by Blender.
 
-topic (topics.csv) -> script (Gemini free API) -> expressive voice (edge-tts)
--> AI images -> vertical 1080x1920 mp4 with burned-in captions (no hook text).
+topic (topics.csv) -> script + shot list (Gemini free API) -> voice (edge-tts)
+-> 3D frames (Blender, blender_render.py) -> vertical 1080x1920 mp4 with
+captions, drone, music and sound effects.
 
 Output goes to downloads/ (video + a .txt file with the TikTok caption).
 Env vars: GEMINI_API_KEY (required), GEMINI_MODEL, TTS_VOICE (optional).
@@ -19,11 +20,11 @@ import sys
 import tempfile
 import time
 import urllib.error
-import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
+import catalog
 from sfx import mix_sfx
 
 ROOT = Path(__file__).resolve().parent
@@ -37,9 +38,14 @@ GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
 VOICE = os.environ.get("TTS_VOICE", "en-US-AndrewNeural")
 TTS_RATE = "-10%"
 TTS_PITCH = "-4Hz"
-UA = {"User-Agent": "space-video-bot/1.0"}
-FPS = 30
+# calm narrator: compressor, a little bass, a short echo
+NARRATOR_FX = ("acompressor=threshold=-18dB:ratio=3,"
+               "equalizer=f=120:t=q:w=1:g=2,"
+               "aecho=0.8:0.6:60:0.2")
+FPS = 30                      # final video
+RENDER_FPS = 15               # Blender renders 15 fps, FFmpeg doubles it to 30
 W, H = 1080, 1920
+RENDER_W, RENDER_H = 540, 960  # Blender renders small, FFmpeg scales up
 GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
 RETRY_WAITS = (10, 20, 30)   # seconds to wait after each failed try, per model
 MAX_MODELS = 6               # how many different models to try at most
@@ -86,6 +92,14 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 def log(*a):
     print(*a, flush=True)
+
+
+def set_output(name, value):
+    """Tell the GitHub workflow what happened (used by the 'send' step)."""
+    path = os.environ.get("GITHUB_OUTPUT")
+    if path:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(f"{name}={value}\n")
 
 
 # ---------------------------------------------------------------- topics
@@ -145,25 +159,18 @@ def pick_style(topic):
 
 def save_style(style, hook):
     recent = load_history()
-    recent.append({"style": style, "hook": hook.replace("\\N", " ")})
+    recent.append({"style": style, "hook": hook})
     HISTORY.write_text(json.dumps(recent[-60:]), encoding="utf-8")
 
 
-# ---------------------------------------------------------------- http
+# ---------------------------------------------------------------- script
 def http_json(url, data=None, headers=None, timeout=60):
     req = urllib.request.Request(url, data=data, headers=headers or {})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8"))
 
 
-def http_download(url, path, timeout=90):
-    req = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(req, timeout=timeout) as r, open(path, "wb") as f:
-        shutil.copyfileobj(r, f)
-
-
-# ---------------------------------------------------------------- script
-PROMPT = """You write narration for a 30 second vertical horror "survival rules" story (TikTok/Shorts).
+PROMPT = """You write narration and a shot list for a 30 second vertical horror "survival rules" story (TikTok/Shorts). It is shown as a simple 3D animation.
 Premise: {topic}
 
 HOOK STYLE FOR THIS VIDEO (follow the mechanism, invent all details yourself): {style}
@@ -173,7 +180,7 @@ STORY RULES
 - English, spoken style, second person: one calm, grave narrator talks to "you" in the present tense.
 - Write for an expressive voice: use commas, "..." for pauses, and one question or exclamation where it fits. Sound like a friend telling a scary story, not a robot.
 - VERY SIMPLE WORDS, like talking to a 12-year-old. No rare, technical or poetic words (no "corridor", "scraping", "echoes", "silhouette", "ominous"). Use "hallway", "scratching", "shadow".
-- Pick ONE everyday place from the premise (store, gas station, bus, apartment, school, zoo...) and stay in it the whole story.
+- Pick ONE place from the PLACES list below that fits the premise best, and stay in it the whole story. Say the place in plain words in segment 1 (for example "subway station", "apartment", "street").
 - Everything must be clear: the viewer always knows WHERE you are, WHAT is happening and WHAT the danger is. Never mention something (storm, waves, engines, noise...) that was not set up in an earlier segment.
 - In the segment "text" fields, write ALL numbers and times as words ("two in the morning", "three o'clock"), never digits, symbols or abbreviations. The "hook" field below is the only exception.
 - No greetings, no "subscribe", no emojis, nothing more graphic than a PG-13 horror film.
@@ -193,18 +200,25 @@ SEGMENTS, in this exact order
 
 Use short, punchy sentences with simple, physical, high-stakes words.
 
+3D SHOT FOR EVERY SEGMENT (use ONLY the names before the "="):
+- "place": {places}. The SAME place in every segment.
+- "character": {characters}
+- "animation": {animations}
+- "camera": {cameras}
+- "effect": {effects}
+Shot rules: segment 1 is an establishing shot with only the main character (camera static or pull_out). Use the creature ("shadow" or "both") only when the danger shows up, from segment 4 on. Use the effects "lights_out" or "shake" at most twice in the whole story. Use "tear_apart" only if the story destroys the place. Match the animation to the sentence (for example "sit" when you sit down, "look_around" when you hear something). Change the camera from segment to segment.
+
 FIELDS
 - "sfx": use it on at most 2 segments, one of: phone_alert (a phone rings), power_down (lights or power fail), click (a switch or latch), bass_sting (creature glimpse), store_hum (opening scene in a store). Use "" for all other segments.
-- "search": a flat 2D illustration scene, 6-12 words, saying who or what is shown, where, and the light. Example: "stick figure guard in a dark zoo path, flashlight glow". Never mention text or words in the picture. The "search" of segment 1 is the most important picture of the video: ONE clear subject in the center (a lone stick figure), a single bright light source, strong contrast against a very dark background, the lower third of the picture left dark and empty.
 - "key": the 1 or 2 most important words of that segment, copied exactly as written in its "text". They are shown in red. Never use "rule", "number" or "one" from "Rule number one:"; in the rule segments pick a word from the safety action.
-- "hook": a 3 to 6 word internal label of the story idea (never shown on screen). It is NOT spoken and NOT part of the segments. 3 to 6 words, following the hook style above. Raise ONE unanswered question or hide ONE detail, never reveal the answer. One precise number (digits allowed, for example "3 RULES"), and one to three power words (for example "never", "dead", "saves"). Example for a hidden rule: "3 RULES LAST ONE SAVES YOU". No linking words (and, but, so). No punctuation except parentheses and quotes.
+- "hook": a 3 to 6 word internal label of the story idea (never shown on screen). It is NOT spoken and NOT part of the segments. Raise ONE unanswered question or hide ONE detail, never reveal the answer. Example for a hidden rule: "3 RULES LAST ONE SAVES YOU".
 - "caption": one line for TikTok, no hashtags.
 
 Return ONLY JSON, in this exact shape:
 {{"title": "short title",
-  "hook": "on-screen text",
+  "hook": "internal label",
   "caption": "one-line TikTok caption without hashtags",
-  "segments": [{{"text": "short sentences", "key": "word", "search": "scene description", "sfx": ""}}]}}
+  "segments": [{{"text": "short sentences", "key": "word", "place": "subway_platform", "character": "mannequin", "animation": "stand", "camera": "static", "effect": "", "sfx": ""}}]}}
 """
 SKIP_WORDS = ("image", "tts", "audio", "live", "embedding", "aqa",
               "imagen", "veo", "robotics", "computer-use", "learnlm", "gemma",
@@ -246,13 +260,12 @@ def parse_script(data):
     text = data["candidates"][0]["content"]["parts"][0]["text"]
     text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip()
     obj = json.loads(text)
-    segs = [s for s in obj["segments"]
-            if s.get("text", "").strip() and s.get("search", "").strip()]
+    segs = [s for s in obj["segments"] if s.get("text", "").strip()]
     if not 3 <= len(segs) <= 7:
         raise ValueError(f"unexpected number of segments: {len(segs)}")
+    place = catalog.clean_shot(segs[0])["place"]   # one place for the whole story
     for sg in segs:
-        v = str(sg.get("voice", "narrator")).strip().lower()
-        sg["voice"] = v if v in CHARACTERS else "narrator"
+        sg["shot"] = {**catalog.clean_shot(sg, default_place=place), "place": place}
         sg["sfx"] = str(sg.get("sfx", "")).strip().lower()
         sg["key"] = re.findall(r"[a-z']+", str(sg.get("key", "")).lower())[:3]
     obj["segments"] = segs
@@ -263,8 +276,14 @@ def gemini_script(topic, style, recent):
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
         sys.exit("GEMINI_API_KEY is missing (add it as a GitHub secret).")
-    prompt = PROMPT.format(topic=topic, style=style,
-                           recent="; ".join(recent) if recent else "none")
+    prompt = PROMPT.format(
+        topic=topic, style=style,
+        recent="; ".join(recent) if recent else "none",
+        places=catalog.describe(catalog.PLACES),
+        characters=catalog.describe(catalog.CHARACTERS),
+        animations=catalog.describe(catalog.ANIMATIONS),
+        cameras=catalog.describe(catalog.CAMERAS),
+        effects=catalog.describe(catalog.EFFECTS))
     body = json.dumps({
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"temperature": 0.8,
@@ -320,10 +339,7 @@ def spoken(text):
             s += " " + (("oh " + n2w(v)) if v < 10 else n2w(v))
         return f"{s} {ap} M"
     text = re.sub(r"\b(\d{1,2})(?::(\d{2}))?\s*([AaPp])\.?[Mm]\b", tm, text)
-    text = re.sub(r"\b\d{1,2}\b", lambda m: n2w(int(m.group())), text)
-    # keep "Rule number X:" spoken when the story has several rules;
-    # only strip it when it is the single rule at the start of the segment
-    return text
+    return re.sub(r"\b\d{1,2}\b", lambda m: n2w(int(m.group())), text)
 
 
 def clean_caption(text):
@@ -332,75 +348,32 @@ def clean_caption(text):
                   lambda m: f"{m.group(1)} {m.group(2).upper()}M", text)
 
 
-def clean_hook(text):
-    """On-screen hook: no punctuation except ( ) and quotes, uppercase,
-    max 6 words, split in 2 lines where words go together."""
-    words = re.sub(r"[^\w\s()\"']", "", text or "").upper().split()[:6]
-    if len(words) > 3:
-        mid = (len(words) + 1) // 2
-        return " ".join(words[:mid]) + "\\N" + " ".join(words[mid:])
-    return " ".join(words)
-
-
 # ---------------------------------------------------------------- voice
-# voice name for edge-tts + FFmpeg audio effect for each speaker
-CHARACTERS = {
-    # expressive narrator: no pitch-down, no heavy echo
-    "narrator": ("en-US-AndrewNeural",
-                 "acompressor=threshold=-18dB:ratio=3,"
-                 "equalizer=f=120:t=q:w=1:g=2,"
-                 "aecho=0.8:0.6:60:0.2"),
-    "dispatcher": ("en-US-JennyNeural",
-                   "highpass=f=450,lowpass=f=2800,"
-                   "acompressor=threshold=-20dB:ratio=6,"
-                   "acrusher=bits=10:mode=log:mix=0.25"),
-    "unit": ("en-US-DavisNeural",
-             "highpass=f=450,lowpass=f=2800,"
-             "acompressor=threshold=-22dB:ratio=8,"
-             "acrusher=bits=8:mode=log:mix=0.4"),
-    "kid": ("en-US-AnaNeural",
-            "highpass=f=120,aecho=0.8:0.85:18:0.12,"
-            "acompressor=threshold=-16dB:ratio=3"),
-    "mom": ("en-US-AriaNeural",
-            "highpass=f=180,lowpass=f=3200,aecho=0.8:0.75:45:0.2"),
-    "monster": ("en-US-ChristopherNeural",
-                "asetrate=33075,aresample=44100,atempo=1.3333,"
-                "acrusher=bits=9:mix=0.25,lowpass=f=2500,"
-                "aecho=0.8:0.9:60|120:0.4|0.25"),
-    "officer": ("en-US-EricNeural",
-                "highpass=f=200,lowpass=f=3200,"
-                "acrusher=bits=10:mix=0.2,aecho=0.8:0.6:35:0.25"),
-}
-
-
-async def _tts(text, path, voice):
+async def _tts(text, path):
     import edge_tts
-    await edge_tts.Communicate(text, voice, rate=TTS_RATE,
+    await edge_tts.Communicate(text, VOICE, rate=TTS_RATE,
                                pitch=TTS_PITCH).save(str(path))
 
 
-def make_audio(text, path, voice=None):
-    voice = voice or VOICE
+def make_audio(text, path):
     last = None
     for attempt in range(1, 4):
         try:
-            asyncio.run(_tts(text, path, voice))
+            asyncio.run(_tts(text, path))
             if Path(path).exists() and Path(path).stat().st_size > 1000:
                 return
             last = "empty audio file"
         except Exception as e:
             last = repr(e)
-        log(f"edge-tts attempt {attempt} failed ({voice}): {last}")
-        if attempt == 2 and voice != VOICE:
-            voice = VOICE  # fall back to the default voice
+        log(f"edge-tts attempt {attempt} failed: {last}")
         time.sleep(3 * attempt)
     sys.exit(f"edge-tts failed: {last}")
 
 
-def apply_fx(src, dst, fx):
-    """Run the character's FFmpeg effect and save a 44.1 kHz mono mp3.
+def apply_fx(src, dst):
+    """Run the narrator effect and save a 44.1 kHz mono mp3.
     apad adds 0.4 s of silence after each segment so the voice can breathe."""
-    af = f"aresample=44100,{fx},aresample=44100,apad=pad_dur=0.4"
+    af = f"aresample=44100,{NARRATOR_FX},aresample=44100,apad=pad_dur=0.4"
     r = subprocess.run(
         ["ffmpeg", "-y", "-i", str(src), "-af", af, "-ar", "44100", "-ac", "1",
          "-c:a", "libmp3lame", "-b:a", "128k", str(dst)],
@@ -430,38 +403,6 @@ def duration(path):
     return float(out)
 
 
-# ---------------------------------------------------------------- AI images
-IMG_STYLE = ("minimalist flat 2D vector illustration, dark survival-horror "
-             "aesthetic, muted desaturated palette, heavy shadows, isolated "
-             "green or phone-screen glow, high contrast, geometric stick-figure characters "
-             "with circular heads, clean edges, vertical 9:16, "
-             "no text, no letters, no watermark")
-
-
-def get_ai_image(scene, seed, path):
-    prompt = f"{scene}, {IMG_STYLE}"
-    url = ("https://image.pollinations.ai/prompt/" + urllib.parse.quote(prompt)
-           + "?" + urllib.parse.urlencode(
-               {"width": W, "height": H, "nologo": "true", "seed": seed}))
-    for attempt in range(1, 6):
-        try:
-            req = urllib.request.Request(url, headers=UA)
-            with urllib.request.urlopen(req, timeout=120) as r:
-                data = r.read()
-            if len(data) > 20000:
-                Path(path).write_bytes(data)
-                log(f"  AI image OK ({len(data) // 1024} KB): {scene}")
-                return True
-            log(f"  image too small ({len(data)} bytes)")
-        except urllib.error.HTTPError as e:
-            log(f"  HTTP {e.code}: {e.read().decode('utf-8', 'ignore')[:150]}")
-        except Exception as e:
-            log(f"  failed: {e!r}")
-        log(f"  waiting 50s then retry (attempt {attempt}/5)")
-        time.sleep(50)
-    return False
-
-
 # ---------------------------------------------------------------- captions
 def ass_time(t):
     cs = int(round(t * 100))
@@ -480,8 +421,7 @@ def norm_word(w):
     return re.sub(r"[^a-z']", "", w.lower())
 
 
-def build_ass(texts, durs, keys=None):
-    keys = keys or [[] for _ in texts]
+def build_ass(texts, durs, keys):
     lines, t0 = [ASS_HEADER.rstrip("\n")], 0.0
     for idx, (text, d, key) in enumerate(zip(texts, durs, keys)):
         lead = GLASS_LEN if idx == 0 else 0.0
@@ -507,7 +447,7 @@ def build_ass(texts, durs, keys=None):
     return "\n".join(lines) + "\n"
 
 
-# ---------------------------------------------------------------- video
+# ---------------------------------------------------------------- 3D frames
 def run(cmd, cwd=None):
     r = subprocess.run(cmd, capture_output=True, text=True, cwd=cwd)
     if r.returncode != 0:
@@ -516,6 +456,43 @@ def run(cmd, cwd=None):
         sys.exit(1)
 
 
+def write_shots(segs, durs, path):
+    """One shot per segment. Frame counts come from the cumulative time, so the
+    video never drifts away from the voice."""
+    shots, t, done = [], 0.0, 0
+    for sg, d in zip(segs, durs):
+        t += d
+        end = round(t * RENDER_FPS)
+        shots.append({**sg["shot"], "frames": max(1, end - done)})
+        done = end
+    job = {"fps": RENDER_FPS, "width": RENDER_W, "height": RENDER_H, "shots": shots}
+    Path(path).write_text(json.dumps(job, indent=1), encoding="utf-8")
+    return done
+
+
+def render_frames(job_file, frames_dir, expected):
+    """Blender needs a screen; xvfb-run gives it a virtual one."""
+    cmd = ["blender", "-b", "-P", str(ROOT / "blender_render.py"),
+           "--", str(job_file), str(frames_dir)]
+    if shutil.which("xvfb-run"):
+        cmd = ["xvfb-run", "-a"] + cmd
+    r = subprocess.run(cmd)
+    got = len(list(Path(frames_dir).glob("f*.png")))
+    if r.returncode != 0 or got != expected:
+        sys.exit(f"Blender failed: {got}/{expected} frames, exit code {r.returncode}")
+
+
+def frames_to_video(frames_dir, work):
+    """Scale up, add a vignette and film grain, double 15 fps to 30 fps."""
+    vf = (f"scale={W}:{H}:flags=lanczos,vignette=PI/4,"
+          f"noise=alls=6:allf=t,fps={FPS},format=yuv420p")
+    run(["ffmpeg", "-y", "-framerate", str(RENDER_FPS),
+         "-i", str(Path(frames_dir) / "f%05d.png"), "-vf", vf,
+         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-an",
+         "video_only.mp4"], cwd=work)
+
+
+# ---------------------------------------------------------------- sound
 def drop_time(durs):
     """Second where the big moment starts (start of segment 5)."""
     idx = min(DROP_SEG, len(durs) - 1)
@@ -524,11 +501,11 @@ def drop_time(durs):
     return sum(durs[:idx])
 
 
-def build_soundtrack(work, durs, voices, fancy=True):
-    """Mix narration + dark drone + radio static/chirps, plus a riser and a
-    short silence before the big moment. Everything is generated by FFmpeg.
-    fancy=False skips the riser/silence (used as a fallback). Returns the file
-    name of the mix inside `work`, or None if the mix failed."""
+def build_soundtrack(work, durs, fancy=True):
+    """Mix narration + dark drone, plus glass, a riser and a short silence
+    before the big moment. Everything is generated by FFmpeg. fancy=False skips
+    the riser/silence (used as a fallback). Returns the file name of the mix
+    inside `work`, or None if the mix failed."""
     total = sum(durs) + 0.5
     T = f"{total:.2f}"
     td = drop_time(durs) if fancy else None
@@ -556,21 +533,6 @@ def build_soundtrack(work, durs, voices, fancy=True):
             f"volume='0.3*min(1,t/{rl:.2f})':eval=frame,"
             f"adelay={rms}|{rms}[riser]")
         labels.append("[riser]")
-    t0 = 0.0
-    for i, (d, who) in enumerate(zip(durs, voices)):
-        if who in ("dispatcher", "unit"):
-            ms = int(t0 * 1000)
-            end_ms = int((t0 + d) * 1000)
-            parts.append(
-                f"anoisesrc=color=pink:a=0.5:r=44100:d={d:.2f},"
-                f"highpass=f=500,lowpass=f=3000,volume=0.07,"
-                f"adelay={ms}|{ms}[st{i}]")
-            parts.append(
-                f"sine=f=1700:d=0.07,volume=0.18,adelay={ms}|{ms}[cs{i}]")
-            parts.append(
-                f"sine=f=1300:d=0.06,volume=0.15,adelay={end_ms}|{end_ms}[ce{i}]")
-            labels += [f"[st{i}]", f"[cs{i}]", f"[ce{i}]"]
-        t0 += d
     parts.append("".join(labels) +
                  f"amix=inputs={len(labels)}:normalize=0:duration=first[mix]")
     cmd = ["ffmpeg", "-y", "-i", "narration.m4a", *extra,
@@ -609,83 +571,64 @@ def add_music(work, base, out, total, td=None):
     return None
 
 
-def assemble(texts, images, audios, durs, work, out_path, voices=None,
-             sfx_tags=None, cover=None, hook="", keys=None):
-    """images/audios: lists of Paths, same length as texts."""
+# ---------------------------------------------------------------- final video
+def assemble(texts, audios, durs, work, out_path, sfx_tags, keys):
+    """video_only.mp4 must already be in `work`. Adds voice, sound and captions."""
     work = Path(work)
-    clips = []
-    for i, (img, d) in enumerate(zip(images, durs)):
-        frames = int(d * FPS) + 2
-        if i % 2 == 0:
-            z = "min(1+0.0004*on,1.3)"   # slow zoom in
-        else:
-            z = "max(1.3-0.0004*on,1.0)"  # slow zoom out
-        vf = (f"scale=1620:2880:force_original_aspect_ratio=increase,crop=1620:2880,"
-              f"zoompan=z='{z}':x='iw/2-(iw/zoom/2)':"
-              f"y='ih/2-(ih/zoom/2)':d={frames}:s={W}x{H}:fps={FPS},format=yuv420p")
-        clip = work / f"clip{i:02d}.mp4"
-        run(["ffmpeg", "-y", "-i", str(img), "-vf", vf, "-frames:v", str(frames),
-             "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-an", str(clip)])
-        clips.append(clip)
-
-    (work / "clips.txt").write_text("".join(f"file '{c.name}'\n" for c in clips))
-    run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "clips.txt",
-         "-c", "copy", "video_only.mp4"], cwd=work)
-
     (work / "audio.txt").write_text("".join(f"file '{a.name}'\n" for a in audios))
     run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "audio.txt",
          "-c:a", "aac", "-b:a", "160k", "narration.m4a"], cwd=work)
 
     (work / "captions.ass").write_text(build_ass(texts, durs, keys),
                                        encoding="utf-8")
-    vf = "ass=captions.ass,fps=30,format=yuv420p"
-    sound = None
-    if voices:
-        sound = build_soundtrack(work, durs, voices)
-        if not sound:
-            log("  retrying soundtrack without riser/silence")
-            sound = build_soundtrack(work, durs, voices, fancy=False)
-    if sfx_tags:
-        events, t0 = [], 0.0
-        for d, tag in zip(durs, sfx_tags):
-            if tag:
-                events.append((tag, t0))
-            t0 += d
-        base = work / (sound or "narration.m4a")
-        if mix_sfx(base, events, work / "final_audio.m4a", work):
-            sound = "final_audio.m4a"
-            log(f"  sfx added: {events}")
-    m = add_music(work, sound or "narration.m4a", "with_music.m4a", sum(durs),
-                  drop_time(durs))
-    if m:
-        sound = m
+    sound = build_soundtrack(work, durs)
+    if not sound:
+        log("  retrying soundtrack without riser/silence")
+        sound = build_soundtrack(work, durs, fancy=False)
+    events, t0 = [], 0.0
+    for d, tag in zip(durs, sfx_tags):
+        if tag:
+            events.append((tag, t0))
+        t0 += d
+    if events and mix_sfx(work / (sound or "narration.m4a"), events,
+                          work / "final_audio.m4a", work):
+        sound = "final_audio.m4a"
+        log(f"  sfx added: {events}")
+    music = add_music(work, sound or "narration.m4a", "with_music.m4a",
+                      sum(durs), drop_time(durs))
+    if music:
+        sound = music
         log("  music added")
     snd = sound or "narration.m4a"
-    if cover:
+    if FIRST_IMAGE.exists():
         fc = ("[2:v]scale=1080:1920:force_original_aspect_ratio=increase,"
               "crop=1080:1920,setsar=1,fps=30,format=yuv420p[c];"
               "[0:v]fps=30,format=yuv420p[v0];"
               f"[v0][c]overlay=enable='lt(t,{COVER_END})':shortest=1[v1];"
               "[v1]ass=captions.ass[v]")
         run(["ffmpeg", "-y", "-i", "video_only.mp4", "-i", snd,
-             "-loop", "1", "-i", str(cover), "-filter_complex", fc,
+             "-loop", "1", "-i", str(FIRST_IMAGE), "-filter_complex", fc,
              "-map", "[v]", "-map", "1:a", "-c:v", "libx264",
              "-preset", "veryfast", "-crf", "23", "-c:a", "aac", "-shortest",
              "-movflags", "+faststart", str(out_path)], cwd=work)
     else:
         run(["ffmpeg", "-y", "-i", "video_only.mp4", "-i", snd,
-             "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+             "-vf", "ass=captions.ass,fps=30,format=yuv420p",
+             "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
              "-c:a", "aac", "-shortest", "-movflags", "+faststart",
              str(out_path)], cwd=work)
 
 
 # ---------------------------------------------------------------- main
 def main():
-    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
-        sys.exit("ffmpeg/ffprobe not found.")
+    for tool in ("ffmpeg", "ffprobe", "blender"):
+        if not shutil.which(tool):
+            sys.exit(f"{tool} not found.")
     topic = pick_topic()
     if not topic:
-        sys.exit("No unused topic left in topics.csv - add more rows.")
+        log("No unused topic left in topics.csv - add more rows. Nothing to do.")
+        set_output("made", "false")
+        return
     log(f"Topic: {topic}")
 
     style, recent = pick_style(topic)
@@ -693,21 +636,19 @@ def main():
     script = gemini_script(topic, style, recent)
     segs = script["segments"]
     texts = [clean_caption(s["text"].strip()) for s in segs]
-    hook = clean_hook(script.get("hook", ""))
-    save_style(style, hook)
-    log(f"Script: {len(segs)} sentences, {sum(len(t.split()) for t in texts)} words")
-    log(f"Hook: {hook!r}")
+    save_style(style, str(script.get("hook", "")).strip())
+    log(f"Script: {len(segs)} segments, {sum(len(t.split()) for t in texts)} words")
+    for i, sg in enumerate(segs, 1):
+        log(f"  shot {i}: {sg['shot']}")
 
-    work = Path(tempfile.mkdtemp(prefix="space_"))
+    work = Path(tempfile.mkdtemp(prefix="horror_"))
     audios, durs = [], []
     for i, t in enumerate(texts):
-        who = segs[i]["voice"]
-        voice, fx = CHARACTERS[who]
         raw = work / f"raw{i:02d}.mp3"
         p = work / f"a{i:02d}.mp3"
-        log(f"  voice {i + 1}/{len(texts)}: {who}")
-        make_audio(spoken(t), raw, voice)
-        apply_fx(raw, p, fx)
+        log(f"  voice {i + 1}/{len(texts)}")
+        make_audio(spoken(t), raw)
+        apply_fx(raw, p)
         if i == 0:
             lead_pad(p, GLASS_LEN)
         audios.append(p)
@@ -717,21 +658,12 @@ def main():
     if total < 26 or total > 33:
         log("WARNING: not close to 30s.")
 
-    # first.png flashes for one frame at the very start (COVER_END)
-    cover = FIRST_IMAGE if FIRST_IMAGE.exists() else None
-
-    images = []
-    for i, s in enumerate(segs):
-        p = work / f"img{i:02d}.jpg"
-        if not get_ai_image(s["search"], i + 1, p):
-            if images:  # reuse previous picture rather than fail
-                shutil.copy(images[-1], p)
-                log(f"  no image for '{s['search']}', reusing previous one")
-            else:
-                sys.exit("Could not get any AI image.")
-        images.append(p)
-        if i < len(segs) - 1:
-            time.sleep(46)  # free limit: 1 image every 45 s
+    job = work / "shots.json"
+    frames_dir = work / "frames"
+    expected = write_shots(segs, durs, job)
+    log(f"Rendering {expected} frames with Blender...")
+    render_frames(job, frames_dir, expected)
+    frames_to_video(frames_dir, work)
 
     slug = re.sub(r"[^a-z0-9]+", "-", topic.lower()).strip("-")[:40]
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
@@ -740,14 +672,14 @@ def main():
         if old.suffix.lower() in (".mp4", ".txt"):
             old.unlink()
     out = OUT_DIR / f"space_{stamp}_{slug}.mp4"
-    assemble(texts, images, audios, durs, work, out,
-             [sg["voice"] for sg in segs], [sg["sfx"] for sg in segs], cover, hook,
-             [sg["key"] for sg in segs])
+    assemble(texts, audios, durs, work, out,
+             [sg["sfx"] for sg in segs], [sg["key"] for sg in segs])
 
     caption = (f"{script.get('caption', topic).strip()} "
                "#horror #scarystories #survival #creepy #storytime")
     out.with_suffix(".txt").write_text(caption, encoding="utf-8")
     mark_used(topic)
+    set_output("made", "true")
     log(f"Done: {out.name} ({out.stat().st_size / 1e6:.1f} MB, {total:.0f}s)")
     log(f"Caption: {caption}")
 
