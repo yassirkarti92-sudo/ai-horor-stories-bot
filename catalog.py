@@ -9,12 +9,24 @@ PLACES = {
     "subway_platform": "empty subway platform at night, a bench and a parked train",
     "apartment": "small apartment room with a bed, a door and a window",
     "night_street": "dark street with a lamp post, a bench and a shop front",
+    "bedroom": "home bedroom at night: bed, nightstand lamp, wardrobe, window",
+    "kitchen": "home kitchen: counter, cabinets, fridge, table and a chair",
+    "living_room": "home living room: sofa and a glowing TV",
+    "bathroom": "home bathroom: bathtub, sink, mirror and a toilet",
+    "hallway": "long home hallway with many closed doors and a door at the end",
 }
 
 CHARACTERS = {
-    "mannequin": "you, the main character",
+    "mannequin": "you, the main character (faceless mannequin)",
     "shadow": "tall black creature with glowing white eyes, alone in the shot",
-    "both": "you in front and the creature right behind you",
+    "both": "you in front and the black creature right behind you",
+    "girl": "a young woman with long hair and a dress, alone in the shot",
+    "man": "an ordinary man in a green jacket, alone in the shot",
+    "policeman": "a policeman with a cap and a badge, alone in the shot",
+    "monster": "huge green monster with long arms, horns and glowing red eyes, alone in the shot",
+    "girl_monster": "the girl in front and the monster right behind her",
+    "man_monster": "the man in front and the monster right behind him",
+    "policeman_monster": "the policeman in front and the monster right behind him",
 }
 
 ANIMATIONS = {
@@ -25,6 +37,12 @@ ANIMATIONS = {
     "look_around": "standing and turning the head nervously",
     "shiver": "standing and shaking with fear",
     "turn_around": "slowly turning around to face away from the camera",
+    "wave": "standing and waving with the right arm",
+    "hands_up": "standing with both hands up, surrendering or terrified",
+    "point": "standing and pointing forward with the right arm",
+    "crouch": "crouching down to hide",
+    "crawl": "crawling on the floor from left to right",
+    "collapse": "falling backward onto the floor",
 }
 
 CAMERAS = {
