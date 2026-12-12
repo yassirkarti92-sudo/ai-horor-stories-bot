@@ -116,6 +116,21 @@ def bench(parts, x, y, color):
     parts.append(shape("box", (x + 0.8, y, 0.22), (0.08, 0.45, 0.44), (0.1, 0.1, 0.1)))
 
 
+def chair(parts, x, y, color):
+    """Seat top at z=0.45."""
+    parts.append(shape("box", (x, y, 0.42), (0.5, 0.5, 0.06), color))
+    parts.append(shape("box", (x, y, 0.2), (0.4, 0.4, 0.4), (0.1, 0.08, 0.06)))
+    parts.append(shape("box", (x, y + 0.23, 0.85), (0.5, 0.05, 0.8), color))
+
+
+def room_shell(parts, wall, floor, ceil=(0.3, 0.3, 0.3)):
+    shape("box", (0, 0, -0.1), (9, 9, 0.2), floor)
+    parts.append(shape("box", (0, 4, 1.5), (9, 0.2, 3), wall))
+    parts.append(shape("box", (-4.5, 0, 1.5), (0.2, 9, 3), wall))
+    parts.append(shape("box", (4.5, 0, 1.5), (0.2, 9, 3), wall))
+    parts.append(shape("box", (0, 0, 3.1), (9, 9, 0.2), ceil))
+
+
 def build_subway_platform():
     parts, lights = [], []
     shape("box", (0, -2, -0.1), (16, 12, 0.2), (0.22, 0.22, 0.24))            # floor
@@ -165,14 +180,132 @@ def build_night_street():
     return {"parts": parts, "lights": lights}
 
 
+def build_bedroom():
+    parts, lights = [], []
+    room_shell(parts, (0.32, 0.3, 0.4), (0.28, 0.2, 0.14))
+    parts.append(shape("box", (0, 1.0, 0.225), (2.0, 1.6, 0.45), (0.45, 0.12, 0.15)))   # bed
+    parts.append(shape("box", (0, 1.55, 0.52), (0.9, 0.3, 0.12), (0.9, 0.9, 0.9)))      # pillow
+    parts.append(shape("box", (0, 1.85, 0.7), (2.1, 0.1, 1.0), (0.15, 0.09, 0.05)))     # headboard
+    parts.append(shape("box", (1.5, 1.6, 0.3), (0.5, 0.5, 0.6), (0.2, 0.12, 0.07)))     # nightstand
+    parts.append(shape("ball", (1.5, 1.6, 0.72), (0.12,), (1.0, 0.8, 0.5), emit=6.0))   # lamp
+    parts.append(shape("box", (-3.4, 3.4, 1.1), (1.4, 0.8, 2.2), (0.18, 0.1, 0.06)))    # wardrobe
+    parts.append(shape("box", (2.2, 3.85, 1.7), (1.2, 0.05, 1.4), (0.3, 0.4, 0.8), emit=1.0))
+    lights.append((make_light("POINT", (1.5, 1.4, 0.9), 70, (1.0, 0.75, 0.5)), 70))
+    fill(lights, 0.7)
+    set_world((0.01, 0.01, 0.014))
+    return {"parts": parts, "lights": lights}
+
+
+def build_kitchen():
+    parts, lights = [], []
+    room_shell(parts, (0.55, 0.55, 0.5), (0.35, 0.35, 0.33), (0.6, 0.6, 0.6))
+    parts.append(shape("box", (-1.8, 3.5, 0.45), (4.2, 0.8, 0.9), (0.4, 0.3, 0.2)))     # counter
+    parts.append(shape("box", (-1.8, 3.5, 0.92), (4.2, 0.85, 0.05), (0.7, 0.7, 0.7)))   # worktop
+    parts.append(shape("box", (-1.8, 3.75, 2.1), (4.2, 0.4, 0.8), (0.4, 0.3, 0.2)))     # cabinets
+    parts.append(shape("box", (3.0, 3.5, 1.0), (0.9, 0.8, 2.0), (0.8, 0.8, 0.82)))      # fridge
+    parts.append(shape("box", (0, 1.5, 0.72), (1.4, 0.9, 0.06), (0.5, 0.35, 0.2)))      # table
+    parts.append(shape("cyl", (0, 1.5, 0.36), (0.06, 0.72), (0.3, 0.2, 0.1)))
+    chair(parts, 0.0, 0.2, (0.5, 0.35, 0.2))                                            # at SEAT
+    lights.append((make_light("AREA", (0, 1.0, 3.0), 220, (0.85, 1.0, 0.9), 2.0), 220))
+    fill(lights, 0.6)
+    set_world((0.01, 0.012, 0.01))
+    return {"parts": parts, "lights": lights}
+
+
+def build_living_room():
+    parts, lights = [], []
+    room_shell(parts, (0.35, 0.3, 0.28), (0.25, 0.17, 0.12))
+    parts.append(shape("box", (0, 0.6, 0.225), (2.2, 1.0, 0.45), (0.45, 0.15, 0.12)))   # sofa seat
+    parts.append(shape("box", (0, 1.15, 0.75), (2.2, 0.15, 0.6), (0.4, 0.12, 0.1)))     # sofa back
+    for x in (-1.2, 1.2):
+        parts.append(shape("box", (x, 0.6, 0.35), (0.2, 1.0, 0.7), (0.4, 0.12, 0.1)))   # arms
+    parts.append(shape("box", (0, 3.6, 0.3), (2.4, 0.5, 0.6), (0.12, 0.08, 0.05)))      # tv stand
+    parts.append(shape("box", (0, 3.85, 1.25), (2.0, 0.1, 1.1), (0.4, 0.6, 1.0), emit=1.5))  # tv
+    parts.append(shape("cyl", (-3.2, 3.2, 0.8), (0.05, 1.6), (0.1, 0.1, 0.1)))          # floor lamp
+    parts.append(shape("ball", (-3.2, 3.2, 1.7), (0.2,), (1.0, 0.8, 0.5), emit=5.0))
+    lights.append((make_light("POINT", (0, 3.0, 1.3), 90, (0.4, 0.6, 1.0)), 90))
+    lights.append((make_light("POINT", (-3.2, 3.0, 1.7), 60, (1.0, 0.8, 0.5)), 60))
+    fill(lights, 0.6)
+    set_world((0.008, 0.01, 0.014))
+    return {"parts": parts, "lights": lights}
+
+
+def build_bathroom():
+    parts, lights = [], []
+    room_shell(parts, (0.55, 0.65, 0.65), (0.3, 0.35, 0.35), (0.6, 0.65, 0.65))
+    parts.append(shape("box", (-3.0, 2.8, 0.35), (2.4, 1.2, 0.7), (0.9, 0.9, 0.92)))    # tub
+    parts.append(shape("box", (0, 0.45, 0.225), (0.5, 0.7, 0.45), (0.9, 0.9, 0.92)))    # toilet (SEAT)
+    parts.append(shape("box", (0, 0.85, 0.75), (0.5, 0.2, 0.5), (0.9, 0.9, 0.92)))      # tank
+    parts.append(shape("cyl", (2.8, 3.6, 0.45), (0.12, 0.9), (0.85, 0.85, 0.88)))       # sink
+    parts.append(shape("box", (2.8, 3.55, 0.92), (0.9, 0.5, 0.12), (0.9, 0.9, 0.92)))
+    parts.append(shape("box", (2.8, 3.88, 1.75), (0.9, 0.04, 1.1), (0.7, 0.85, 0.9), emit=0.6))  # mirror
+    lights.append((make_light("POINT", (0, 1.0, 2.6), 130, (0.8, 1.0, 1.0)), 130))
+    fill(lights, 0.6)
+    set_world((0.01, 0.014, 0.014))
+    return {"parts": parts, "lights": lights}
+
+
+def build_hallway():
+    parts, lights = [], []
+    shape("box", (0, 0, -0.1), (5, 24, 0.2), (0.25, 0.17, 0.12))                        # floor
+    parts.append(shape("box", (0, 0, 3.1), (5, 24, 0.2), (0.3, 0.3, 0.3)))              # ceiling
+    parts.append(shape("box", (-2.5, 0, 1.5), (0.2, 24, 3), (0.38, 0.34, 0.3)))         # walls
+    parts.append(shape("box", (2.5, 0, 1.5), (0.2, 24, 3), (0.38, 0.34, 0.3)))
+    parts.append(shape("box", (0, 6.0, 1.5), (5, 0.2, 3), (0.38, 0.34, 0.3)))           # end wall
+    parts.append(shape("box", (0, 5.85, 1.0), (1.0, 0.05, 2.0), (0.1, 0.06, 0.04)))     # end door
+    for y in (-1.0, 1.5, 3.5):
+        for x in (-2.38, 2.38):
+            parts.append(shape("box", (x, y, 1.0), (0.05, 0.9, 2.0), (0.13, 0.08, 0.05)))
+    chair(parts, 0.0, 0.2, (0.3, 0.2, 0.12))                                            # at SEAT
+    for y in (-1.0, 2.0, 5.0):
+        lights.append((make_light("POINT", (0, y, 2.7), 90, (1.0, 0.8, 0.5)), 90))
+    fill(lights, 0.6)
+    set_world((0.008, 0.008, 0.01))
+    return {"parts": parts, "lights": lights}
+
+
 PLACE_BUILDERS = {
     "subway_platform": build_subway_platform,
     "apartment": build_apartment,
     "night_street": build_night_street,
+    "bedroom": build_bedroom,
+    "kitchen": build_kitchen,
+    "living_room": build_living_room,
+    "bathroom": build_bathroom,
+    "hallway": build_hallway,
 }
 
 
 # ------------------------------------------------------------ characters
+G = (0.85, 0.85, 0.88)
+K = (0.01, 0.01, 0.01)
+CHARS = {
+    "mannequin": dict(s=1.0, head=G, top=G, legs=G),
+    "shadow": dict(s=1.3, head=K, top=K, legs=K, eyes=((1, 1, 1), 30.0, 0.025)),
+    "girl": dict(s=0.9, head=(0.9, 0.7, 0.6), top=(0.8, 0.2, 0.4), legs=(0.9, 0.7, 0.6)),
+    "man": dict(s=1.08, head=(0.75, 0.55, 0.4), top=(0.2, 0.3, 0.25), legs=(0.12, 0.12, 0.18)),
+    "policeman": dict(s=1.05, head=(0.85, 0.65, 0.5), top=(0.08, 0.12, 0.3),
+                      legs=(0.05, 0.07, 0.2)),
+    "monster": dict(s=1.45, head=(0.2, 0.3, 0.15), top=(0.15, 0.22, 0.12),
+                    legs=(0.12, 0.18, 0.1), arm_len=1.0, torso_w=0.6,
+                    eyes=((1, 0.05, 0.05), 25.0, 0.035)),
+}
+
+# character name used in catalog -> (hero rig, creature rig)
+GROUPS = {
+    "mannequin": ("mannequin", None),
+    "shadow": (None, "shadow"),
+    "both": ("mannequin", "shadow"),
+    "girl": ("girl", None),
+    "man": ("man", None),
+    "policeman": ("policeman", None),
+    "monster": (None, "monster"),
+    "girl_monster": ("girl", "monster"),
+    "man_monster": ("man", "monster"),
+    "policeman_monster": ("policeman", "monster"),
+}
+
+
 def pivot(name, loc, parent):
     e = bpy.data.objects.new(name, None)
     e.location = loc
@@ -189,31 +322,60 @@ def attach(child, parent):
     child.matrix_parent_inverse = parent.matrix_world.inverted()
 
 
+def extras(kind, s, root, hp):
+    """Hair, hat, horns... on top of the basic body."""
+    def on(parent, *a, **k):
+        attach(shape(*a, **k), parent)
+
+    if kind == "girl":
+        hair = (0.25, 0.12, 0.05)
+        on(hp, "ball", (0, 0.03 * s, 1.64 * s), (0.165 * s,), hair)
+        on(hp, "box", (0, 0.1 * s, 1.45 * s), (0.3 * s, 0.08 * s, 0.4 * s), hair)
+        on(root, "box", (0, 0, 0.9 * s), (0.55 * s, 0.32 * s, 0.22 * s), (0.8, 0.2, 0.4))
+    elif kind == "man":
+        on(hp, "box", (0, 0.02 * s, 1.7 * s), (0.3 * s, 0.3 * s, 0.07 * s), (0.08, 0.05, 0.03))
+    elif kind == "policeman":
+        on(hp, "cyl", (0, 0, 1.73 * s), (0.17 * s, 0.1 * s), (0.04, 0.06, 0.18))
+        on(hp, "box", (0, -0.14 * s, 1.68 * s), (0.3 * s, 0.14 * s, 0.03 * s), (0.02, 0.02, 0.02))
+        on(root, "box", (0.1 * s, -0.115 * s, 1.3 * s), (0.06 * s, 0.02 * s, 0.06 * s),
+           (1.0, 0.8, 0.2), emit=2.0)
+        on(root, "box", (0, 0, 0.88 * s), (0.44 * s, 0.24 * s, 0.06 * s), (0.02, 0.02, 0.02))
+    elif kind == "monster":
+        for sx in (-1, 1):
+            on(hp, "cyl", (sx * 0.09 * s, 0, 1.8 * s), (0.025 * s, 0.22 * s),
+               (0.8, 0.75, 0.6), rot=(0, sx * 0.3, 0))
+        for z in (1.35, 1.15, 0.95):
+            on(root, "box", (0, 0.13 * s, z * s), (0.08 * s, 0.14 * s, 0.1 * s),
+               (0.3, 0.1, 0.1))
+
+
 def build_character(kind):
-    """A mannequin made of simple shapes. The front faces the camera (-y)."""
-    shadow = kind == "shadow"
-    s = 1.3 if shadow else 1.0
-    col = (0.01, 0.01, 0.01) if shadow else (0.85, 0.85, 0.88)
+    """A figure made of simple shapes. The front faces the camera (-y)."""
+    c = CHARS[kind]
+    s = c["s"]
+    al = c.get("arm_len", 0.6)
+    tw = c.get("torso_w", 0.42)
     root = bpy.data.objects.new("root", None)
     bpy.context.scene.collection.objects.link(root)
     rig = {"root": root, "scale": s}
-    torso = shape("box", (0, 0, 1.15 * s), (0.42 * s, 0.22 * s, 0.6 * s), col)
-    head = shape("ball", (0, 0, 1.6 * s), (0.15 * s,), col)
+    torso = shape("box", (0, 0, 1.15 * s), (tw * s, 0.22 * s, 0.6 * s), c["top"])
+    head = shape("ball", (0, 0, 1.6 * s), (0.15 * s,), c["head"])
     attach(torso, root)
-    head_pivot = pivot("headp", (0, 0, 1.5 * s), root)
-    attach(head, head_pivot)
-    if shadow:
+    hp = pivot("headp", (0, 0, 1.5 * s), root)
+    attach(head, hp)
+    if c.get("eyes"):
+        ecol, eemit, er = c["eyes"]
         for x in (-0.05, 0.05):
-            eye = shape("ball", (x * s, -0.13 * s, 1.62 * s), (0.025 * s,),
-                        (1, 1, 1), emit=30.0)
-            attach(eye, head_pivot)
-    rig["head"] = head_pivot
+            attach(shape("ball", (x * s, -0.13 * s, 1.62 * s), (er * s,), ecol, emit=eemit), hp)
+    extras(kind, s, root, hp)
+    rig["head"] = hp
+    ax = (tw / 2 + 0.07) * s
     for side, sx in (("L", -1), ("R", 1)):
-        ap = pivot("arm" + side, (sx * 0.28 * s, 0, 1.42 * s), root)
-        arm = shape("cyl", (sx * 0.28 * s, 0, 1.12 * s), (0.05 * s, 0.6 * s), col)
+        ap = pivot("arm" + side, (sx * ax, 0, 1.42 * s), root)
+        arm = shape("cyl", (sx * ax, 0, (1.42 - al / 2) * s), (0.05 * s, al * s), c["top"])
         attach(arm, ap)
         lp = pivot("leg" + side, (sx * 0.1 * s, 0, 0.85 * s), root)
-        leg = shape("cyl", (sx * 0.1 * s, 0, 0.425 * s), (0.07 * s, 0.85 * s), col)
+        leg = shape("cyl", (sx * 0.1 * s, 0, 0.425 * s), (0.07 * s, 0.85 * s), c["legs"])
         attach(leg, lp)
         rig["arm" + side] = ap
         rig["leg" + side] = lp
@@ -239,20 +401,25 @@ def swing(rig, t, freq, amp, arm_amp):
 def pose(rig, anim, t, p, dur, rng, x_shift=0.0):
     """Set the pose of one character at time t (seconds) / progress p (0..1)."""
     root = rig["root"]
-    if anim in ("walk", "run"):
-        speed = 1.3 if anim == "walk" else 3.2
+    s = rig["scale"]
+    if anim in ("walk", "run", "crawl"):
+        speed = {"walk": 1.3, "run": 3.2, "crawl": 0.6}[anim]
         x = -speed * dur / 2 + speed * t + x_shift
         reset(rig, Vector((x, BASE.y, 0)), math.pi / 2)
         if anim == "walk":
             swing(rig, t, 1.0, 0.6, 0.5)
-        else:
+        elif anim == "run":
             swing(rig, t, 1.8, 0.95, 0.9)
+        else:
+            root.rotation_euler = (1.3, 0, math.pi / 2)
+            root.location.z = 0.3 * s
+            swing(rig, t, 0.8, 0.7, 0.7)
         return
     reset(rig, BASE + Vector((x_shift, 0, 0)))
     if anim == "sit":
         k = smooth(p / 0.45)
         root.location = Vector((lerp(BASE.x, SEAT.x, k), lerp(BASE.y, SEAT.y, k),
-                                lerp(0.0, SEAT.z + 0.12 - 0.85 * rig["scale"], k)))
+                                lerp(0.0, SEAT.z + 0.12 - 0.85 * s, k)))
         rig["legL"].rotation_euler[0] = -math.pi / 2 * k
         rig["legR"].rotation_euler[0] = -math.pi / 2 * k
     elif anim == "look_around":
@@ -263,6 +430,26 @@ def pose(rig, anim, t, p, dur, rng, x_shift=0.0):
         rig["armR"].rotation_euler[0] = rng.uniform(-0.15, 0.15)
     elif anim == "turn_around":
         root.rotation_euler[2] = math.pi * smooth(p)
+    elif anim == "wave":
+        rig["armR"].rotation_euler[0] = -2.6 + 0.3 * math.sin(8 * t)
+        rig["armL"].rotation_euler[0] = 0.05 * math.sin(t * 2)
+    elif anim == "hands_up":
+        rig["armL"].rotation_euler[0] = -2.8
+        rig["armR"].rotation_euler[0] = -2.8
+        root.location += Vector((rng.uniform(-0.01, 0.01), 0, 0))
+    elif anim == "point":
+        rig["armR"].rotation_euler[0] = -math.pi / 2
+    elif anim == "crouch":
+        k = smooth(p / 0.3)
+        root.location.z = -0.85 * s * (1 - math.cos(0.9 * k))
+        rig["legL"].rotation_euler[0] = -0.9 * k
+        rig["legR"].rotation_euler[0] = -0.9 * k
+        rig["armL"].rotation_euler[0] = -0.6 * k
+        rig["armR"].rotation_euler[0] = -0.6 * k
+    elif anim == "collapse":
+        k = smooth(p / 0.4)
+        root.rotation_euler[0] = -math.pi / 2 * k
+        root.location.z = 0.12 * k
     else:  # stand
         rig["armL"].rotation_euler[0] = 0.05 * math.sin(t * 2)
         rig["armR"].rotation_euler[0] = -0.05 * math.sin(t * 2)
@@ -382,23 +569,23 @@ def render_shot(shot, index, first_frame, fps, frames_dir, width, height):
     rng = random.Random(index)
     n = int(shot["frames"])
     dur = n / fps
-    kind = cfg["character"]
-    hero = build_character("mannequin") if kind in ("mannequin", "both") else None
-    beast = build_character("shadow") if kind in ("shadow", "both") else None
+    hero_kind, beast_kind = GROUPS[cfg["character"]]
+    hero = build_character(hero_kind) if hero_kind else None
+    beast = build_character(beast_kind) if beast_kind else None
     anim = cfg["animation"]
     items = prepare_effect(cfg["effect"], place, rng)
 
     for i in range(n):
         t = i / fps
         p = i / max(1, n - 1)
-        if kind == "shadow":
+        if hero is None:
             pose(beast, anim, t, p, dur, rng)
             focus_rig = beast
         else:
             pose(hero, anim, t, p, dur, rng)
             focus_rig = hero
             if beast:
-                if anim in ("walk", "run"):
+                if anim in ("walk", "run", "crawl"):
                     pose(beast, anim, t, p, dur, rng, x_shift=-1.6)
                 else:
                     pose_creature_behind(beast, t, p)
