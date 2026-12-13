@@ -14,6 +14,8 @@ PLACES = {
     "living_room": "home living room: sofa and a glowing TV",
     "bathroom": "home bathroom: bathtub, sink, mirror and a toilet",
     "hallway": "long home hallway with many closed doors and a door at the end",
+    "road": "empty country road at night with fields, trees, a parked red car and a bench",
+    "city_street": "city street at night with tall buildings, lit windows, parked cars, a lamp post and a bench",
 }
 
 CHARACTERS = {
