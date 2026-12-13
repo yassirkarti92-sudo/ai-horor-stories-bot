@@ -264,6 +264,62 @@ def build_hallway():
     return {"parts": parts, "lights": lights}
 
 
+def car(parts, x, y, color):
+    """Parked car, length along x."""
+    parts.append(shape("box", (x, y, 0.5), (4.2, 1.8, 0.7), color))
+    parts.append(shape("box", (x - 0.2, y, 1.05), (2.2, 1.6, 0.5), color))
+    parts.append(shape("box", (x - 0.2, y, 1.07), (2.25, 1.65, 0.38), (0.03, 0.04, 0.06)))
+    for wx in (-1.3, 1.3):
+        for wy in (-0.9, 0.9):
+            parts.append(shape("cyl", (x + wx, y + wy, 0.3), (0.3, 0.25), (0.02, 0.02, 0.02),
+                               rot=(math.pi / 2, 0, 0)))
+    for wy in (-0.55, 0.55):
+        parts.append(shape("box", (x + 2.1, y + wy, 0.55), (0.05, 0.3, 0.15),
+                           (1.0, 0.9, 0.6), emit=5.0))
+
+
+def build_road():
+    parts, lights = [], []
+    shape("box", (0, 0, -0.1), (60, 40, 0.2), (0.03, 0.06, 0.03))                      # grass
+    parts.append(shape("box", (0, 3.2, -0.08), (60, 5, 0.2), (0.08, 0.08, 0.09)))      # road
+    for x in range(-12, 13, 3):
+        parts.append(shape("box", (x, 3.2, 0.03), (1.2, 0.12, 0.02), (0.9, 0.8, 0.3), emit=0.5))
+    for x in range(-14, 15, 4):
+        parts.append(shape("cyl", (x, 9, 1.5), (0.15, 3.0), (0.08, 0.05, 0.03)))
+        parts.append(shape("ball", (x, 9, 3.6), (1.2,), (0.03, 0.08, 0.04)))
+    car(parts, -3.5, 3.2, (0.5, 0.05, 0.05))
+    bench(parts, 0.0, 0.2, (0.2, 0.15, 0.1))
+    parts.append(shape("ball", (6, 14, 9), (1.0,), (0.8, 0.9, 1.0), emit=10.0))          # moon
+    lights.append((make_light("POINT", (-3.5, 2.0, 2.5), 300, (1.0, 0.9, 0.7)), 300))
+    fill(lights, 0.8)
+    set_world((0.006, 0.01, 0.025))
+    return {"parts": parts, "lights": lights}
+
+
+def build_city_street():
+    parts, lights = [], []
+    shape("box", (0, 0, -0.1), (60, 30, 0.2), (0.06, 0.06, 0.07))                       # asphalt
+    parts.append(shape("box", (0, 1.2, -0.04), (60, 4.5, 0.1), (0.2, 0.2, 0.22)))       # sidewalk
+    for i, x in enumerate(range(-12, 13, 4)):
+        h = 6 + (i * 3) % 5
+        parts.append(shape("box", (x, 7, h / 2), (3.8, 4, h),
+                           (0.12 + 0.03 * (i % 3), 0.1, 0.13 + 0.02 * (i % 2))))
+        for j in range(3):
+            for k in (-1, 0, 1):
+                if (i + j + k) % 2 == 0:
+                    parts.append(shape("box", (x + k * 1.1, 4.97, 1.8 + j * 1.8),
+                                       (0.5, 0.05, 0.7), (1.0, 0.8, 0.5), emit=1.2))
+    parts.append(shape("cyl", (-3.5, 2.4, 2.3), (0.08, 4.6), (0.1, 0.1, 0.1)))          # lamp
+    parts.append(shape("ball", (-3.5, 2.4, 4.7), (0.25,), (1.0, 0.9, 0.6), emit=8.0))
+    car(parts, 3.5, -3.2, (0.1, 0.15, 0.4))
+    car(parts, -6.0, -3.8, (0.35, 0.35, 0.37))
+    bench(parts, 0.0, 0.2, (0.2, 0.15, 0.1))
+    lights.append((make_light("POINT", (-3.5, 2.4, 4.5), 900, (1.0, 0.85, 0.55)), 900))
+    fill(lights, 0.9)
+    set_world((0.01, 0.014, 0.03))
+    return {"parts": parts, "lights": lights}
+
+
 PLACE_BUILDERS = {
     "subway_platform": build_subway_platform,
     "apartment": build_apartment,
@@ -273,6 +329,8 @@ PLACE_BUILDERS = {
     "living_room": build_living_room,
     "bathroom": build_bathroom,
     "hallway": build_hallway,
+    "road": build_road,
+    "city_street": build_city_street,
 }
 
 
@@ -293,8 +351,8 @@ CHARS = {
 
 # character name used in catalog -> (hero rig, creature rig)
 GROUPS = {
-    "mannequin": ("man", None),
-    "both": ("man", "shadow"),
+    "mannequin": ("mannequin", None),
+    "shadow": (None, "shadow"),
     "both": ("mannequin", "shadow"),
     "girl": ("girl", None),
     "man": ("man", None),
