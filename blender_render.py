@@ -293,8 +293,8 @@ CHARS = {
 
 # character name used in catalog -> (hero rig, creature rig)
 GROUPS = {
-    "mannequin": ("mannequin", None),
-    "shadow": (None, "shadow"),
+    "mannequin": ("man", None),
+    "both": ("man", "shadow"),
     "both": ("mannequin", "shadow"),
     "girl": ("girl", None),
     "man": ("man", None),
