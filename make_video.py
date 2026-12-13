@@ -186,13 +186,13 @@ STORY RULES
 - No greetings, no "subscribe", no emojis, nothing more graphic than a PG-13 horror film.
 
 LENGTH
-- Exactly 7 segments, 54-58 words in total across all segment "text" fields (count them).
+- Exactly 7 segments, 60-64 words in total across all segment "text" fields (count them).
 - Each segment has 1 or 2 very short sentences of 3-8 words each (segment 7 is the only exception).
 
 SEGMENTS, in this exact order
-1. Opening: "You" + a job or one boring everyday action + a late-night time + the place. ONE sentence. Example: "You work as a night guard at the zoo."
+1. Opening: ONE sentence of 6-10 words. "You" are in the place at a late-night time, and something is already slightly wrong. Example: "It is two in the morning, and your closet door is open."
 2. Lead: the first thing that feels wrong, plus, if the premise gives a number of rules, the number and that the last one saves your life. Example: "There are three rules. The last one saves your life." Segments 1 and 2 together have MAX 18 words.
-3. If the premise gives several rules: exactly "Rule number one:" followed by one short, clear safe action. Otherwise: warning about the danger.
+3. If the premise gives several rules: exactly "Rule number one:" followed by one short, clear safe action and a short reason (3-5 words). Otherwise: warning about the danger.
 4. RE-HOOK: ONE short sentence of 4-8 words. Something creepy happens right now from a place you cannot see, for example a whisper behind the door, a voice in the wall, or a knock from inside. Never explain it. Example: "Then... someone whispers behind the door."
 5. If the premise gives several rules: exactly "Rule number two:" followed by one short, clear safe action. Otherwise: an open loop line.
 6. The last rule: starts with "Rule number three:" (or "Rule number one:" if the premise has only one rule), followed by a surprising safe action and a short consequence. It must be the most surprising rule.
@@ -206,7 +206,7 @@ Use short, punchy sentences with simple, physical, high-stakes words.
 - "animation": {animations}
 - "camera": {cameras}
 - "effect": {effects}
-Shot rules: segment 1 is an establishing shot with only the main character (camera static or pull_out). Use the creature ("shadow" or "both") only when the danger shows up, from segment 4 on. Use the effects "lights_out" or "shake" at most twice in the whole story. Use "tear_apart" only if the story destroys the place. Match the animation to the sentence (for example "sit" when you sit down, "look_around" when you hear something). Change the camera from segment to segment.
+Shot rules: segment 1 is an establishing shot with only the main character (camera static or pull_out). "You" is "mannequin" (a man) unless the premise names another person: then use "girl", "man" or "policeman" as the main character. Use a creature character ("shadow", "monster", "both", "girl_monster", "man_monster" or "policeman_monster") only when the danger shows up, from segment 4 on. Use the effects "lights_out" or "shake" at most twice in the whole story. Use "tear_apart" only if the story destroys the place. Match the animation to the sentence (for example "sit" when you sit down, "look_around" when you hear something). Change the camera from segment to segment.
 
 FIELDS
 - "sfx": use it on at most 2 segments, one of: phone_alert (a phone rings), power_down (lights or power fail), click (a switch or latch), bass_sting (creature glimpse), store_hum (opening scene in a store). Use "" for all other segments.
