@@ -23,6 +23,7 @@ import catalog  # noqa: E402
 BASE = Vector((0.0, -0.8, 0.0))   # where the main character stands
 SEAT = Vector((0.0, 0.2, 0.45))   # every place has a seat here (top at z=0.45)
 _MATS = {}
+TRAIN_EFFECTS = ("train_arrive", "train_here", "doors_close")
 
 
 # ------------------------------------------------------------ small helpers
@@ -132,21 +133,44 @@ def room_shell(parts, wall, floor, ceil=(0.3, 0.3, 0.3)):
 
 
 def build_subway_platform():
-    parts, lights = [], []
+    parts, lights, train, lamps = [], [], [], []
     shape("box", (0, -2, -0.1), (16, 12, 0.2), (0.22, 0.22, 0.24))            # floor
-    parts.append(shape("box", (0, 3.4, 1.9), (14, 2.4, 3.0), (0.25, 0.3, 0.4)))  # train
+
+    def tpart(obj, kind=""):
+        parts.append(obj)
+        train.append((obj, obj.location.copy(), kind))
+
+    # train (only shown with the train effects): body, windows, doorway, two doors
+    tpart(shape("box", (0, 3.4, 1.9), (14, 2.4, 3.0), (0.25, 0.3, 0.4)))
     for i in range(6):
-        parts.append(shape("box", (-5.5 + i * 2.2, 2.18, 2.1), (1.4, 0.05, 0.9),
-                           (0.6, 0.8, 1.0), emit=0.8))
+        tpart(shape("box", (-5.5 + i * 2.2, 2.18, 2.6), (1.4, 0.05, 0.7),
+                    (0.6, 0.8, 1.0), emit=0.8))
+    tpart(shape("box", (0, 2.17, 1.1), (2.0, 0.04, 2.0), (1.0, 0.85, 0.55), emit=1.5))
+    tpart(shape("box", (-0.5, 2.12, 1.1), (1.0, 0.06, 2.0), (0.45, 0.5, 0.55)), "dl")
+    tpart(shape("box", (0.5, 2.12, 1.1), (1.0, 0.06, 2.0), (0.45, 0.5, 0.55)), "dr")
+
     parts.append(shape("box", (0, 3.3, 3.9), (16, 3, 0.3), (0.15, 0.15, 0.17)))  # ceiling
     for x in (-4.5, 4.5):
         parts.append(shape("cyl", (x, 1.4, 1.8), (0.25, 3.6), (0.3, 0.3, 0.32)))
     bench(parts, 0.0, 0.2, (0.85, 0.35, 0.05))
+
+    # departure board hanging from the ceiling
+    parts.append(shape("box", (2.5, 1.2, 3.0), (1.6, 0.1, 0.5), (0.05, 0.03, 0.02)))
+    parts.append(shape("box", (2.5, 1.14, 3.0), (1.4, 0.03, 0.3), (1.0, 0.35, 0.1), emit=3.0))
+    # driver's booth with a paper note taped to the glass
+    parts.append(shape("box", (-2.2, 0.9, 1.2), (1.8, 1.2, 2.4), (0.1, 0.1, 0.12)))
+    parts.append(shape("box", (-2.2, 0.29, 1.5), (1.4, 0.03, 1.0), (0.4, 0.6, 0.7), emit=0.6))
+    parts.append(shape("box", (-2.2, 0.26, 1.5), (0.45, 0.02, 0.6), (1.0, 1.0, 0.95), emit=1.0))
+
+    # two headlights far away in the tunnel (only shown with the headlights effect)
+    for x in (-0.7, 0.7):
+        lamps.append(shape("ball", (x, 30, 1.2), (0.18,), (1.0, 0.95, 0.8), emit=40.0))
+
     for x in (-4, 0, 4):
         lights.append((make_light("AREA", (x, -0.5, 3.4), 250, (0.8, 0.9, 1.0), 2.5), 250))
     fill(lights, 1.0)
     set_world((0.01, 0.012, 0.016))
-    return {"parts": parts, "lights": lights}
+    return {"parts": parts, "lights": lights, "train": train, "lamps": lamps}
 
 
 def build_apartment():
@@ -334,6 +358,19 @@ PLACE_BUILDERS = {
 }
 
 
+def build_gates():
+    """Two metal gate panels in front of the camera. Returns [(obj, offset_x, side)]."""
+    col = (0.15, 0.15, 0.17)
+    items = []
+    for side in (-1, 1):
+        for i in range(7):
+            off = -1.2 + i * 0.4
+            items.append((shape("cyl", (side * 7 + off, -3.0, 1.1), (0.04, 2.2), col), off, side))
+        for z in (0.4, 2.0):
+            items.append((shape("box", (side * 7, -3.0, z), (3.0, 0.05, 0.06), col), 0.0, side))
+    return items
+
+
 # ------------------------------------------------------------ characters
 G = (0.85, 0.85, 0.88)
 K = (0.01, 0.01, 0.01)
@@ -415,7 +452,7 @@ def build_character(kind):
     tw = c.get("torso_w", 0.42)
     root = bpy.data.objects.new("root", None)
     bpy.context.scene.collection.objects.link(root)
-    rig = {"root": root, "scale": s}
+    rig = {"root": root, "scale": s, "arm_len": al, "arm_x": (tw / 2 + 0.07) * s}
     torso = shape("box", (0, 0, 1.15 * s), (tw * s, 0.22 * s, 0.6 * s), c["top"])
     head = shape("ball", (0, 0, 1.6 * s), (0.15 * s,), c["head"])
     attach(torso, root)
@@ -497,6 +534,10 @@ def pose(rig, anim, t, p, dur, rng, x_shift=0.0):
         root.location += Vector((rng.uniform(-0.01, 0.01), 0, 0))
     elif anim == "point":
         rig["armR"].rotation_euler[0] = -math.pi / 2
+    elif anim == "phone":
+        rig["armR"].rotation_euler[0] = -1.3
+        rig["head"].rotation_euler[0] = 0.3
+        rig["armL"].rotation_euler[0] = 0.05 * math.sin(t * 2)
     elif anim == "crouch":
         k = smooth(p / 0.3)
         root.location.z = -0.85 * s * (1 - math.cos(0.9 * k))
@@ -580,7 +621,37 @@ def prepare_effect(effect, place, rng):
     return items
 
 
+def apply_subway(effect, p, place):
+    """Train, doors and tunnel headlights: only visible with their own effects."""
+    train = place.get("train")
+    if train is None:
+        return
+    show = effect in TRAIN_EFFECTS
+    if effect == "train_arrive":
+        off = 25.0 * (1 - smooth(p / 0.55))
+        open_k = smooth((p - 0.65) / 0.25)
+    elif effect == "train_here":
+        off, open_k = 0.0, 1.0
+    else:  # doors_close
+        off, open_k = 0.0, 1 - smooth((p - 0.3) / 0.4)
+    for o, base, kind in train:
+        o.hide_render = not show
+        if not show:
+            continue
+        o.location = base + Vector((off, 0, 0))
+        if kind == "dl":
+            o.location.x -= open_k
+        elif kind == "dr":
+            o.location.x += open_k
+    lamps = place.get("lamps", [])
+    for o in lamps:
+        o.hide_render = effect != "headlights"
+        if effect == "headlights":
+            o.location.y = lerp(30.0, 5.0, smooth(p))
+
+
 def apply_effect(effect, p, place, items, cam, rng):
+    apply_subway(effect, p, place)
     if effect == "lights_out":
         for light, base in place["lights"]:
             if p < 0.3:
@@ -597,6 +668,10 @@ def apply_effect(effect, p, place, items, cam, rng):
             o.rotation_euler = (spin.x * k, spin.y * k, spin.z * k)
     elif effect == "shake":
         cam.location += Vector((rng.uniform(-0.08, 0.08), 0, rng.uniform(-0.08, 0.08)))
+    elif effect == "gates_close":
+        k = smooth(p / 0.12)                       # slams shut fast
+        for o, off, side in place.get("gates", []):
+            o.location.x = side * lerp(7.0, 1.5, k) + off
 
 
 # ------------------------------------------------------------ rendering
@@ -623,6 +698,7 @@ def render_shot(shot, index, first_frame, fps, frames_dir, width, height):
     clear_scene()
     cfg = catalog.clean_shot(shot)
     place = PLACE_BUILDERS[cfg["place"]]()
+    place["gates"] = build_gates() if cfg["effect"] == "gates_close" else []
     cam, target = make_camera(width, height)
     rng = random.Random(index)
     n = int(shot["frames"])
@@ -631,6 +707,11 @@ def render_shot(shot, index, first_frame, fps, frames_dir, width, height):
     hero = build_character(hero_kind) if hero_kind else None
     beast = build_character(beast_kind) if beast_kind else None
     anim = cfg["animation"]
+    if hero is not None and anim == "phone":      # small glowing phone in the right hand
+        s = hero["scale"]
+        attach(shape("box", (hero["arm_x"], -0.06 * s, (1.42 - hero["arm_len"]) * s),
+                     (0.09 * s, 0.02 * s, 0.16 * s), (0.5, 0.8, 1.0), emit=4.0),
+               hero["armR"])
     items = prepare_effect(cfg["effect"], place, rng)
 
     for i in range(n):
