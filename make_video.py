@@ -58,7 +58,7 @@ COVER_END = 0.01
 
 # big moment: riser builds up, then music/drone go silent for a moment
 RISER_LEN = 1.5      # seconds of rising sound before the drop
-GLASS_LEN = 1.5      # seconds of breaking glass before the voice
+GLASS_LEN = 0     # seconds of breaking glass before the voice
 SILENCE_LEN = 0.8    # seconds with no music/drone (voice only)
 DROP_SEG = 6         # drop happens at the start of segment 7 (index 6): the midnight lights-out
 
@@ -536,7 +536,7 @@ def build_soundtrack(work, durs, fancy=True):
     ]
     labels = ["[0:a]", "[drone]"]
     extra = []
-    if GLASS_FILE.exists():
+    if GLASS_FILE.exists() and GLASS_LEN > 0:
         extra = ["-i", str(GLASS_FILE)]
         parts.append(f"[1:a]aresample=44100,atrim=0:{GLASS_LEN},"
                      "asetpts=PTS-STARTPTS[g1]")
@@ -671,7 +671,7 @@ def main():
         log(f"  voice {i + 1}/{len(texts)}")
         make_audio(spoken(t), raw)
         apply_fx(raw, p)
-        if i == 0:
+        if i == 0 and GLASS_LEN > 0:
             lead_pad(p, GLASS_LEN)
         audios.append(p)
         durs.append(duration(p))
