@@ -6,7 +6,7 @@ effect: build it in blender_render.py, then add its name here.
 """
 
 PLACES = {
-    "subway_platform": "empty subway platform at night, a bench and a parked train",
+    "subway_platform": "empty subway platform at night, a bench, a departure board and a driver's booth with a note on the glass",
     "apartment": "small apartment room with a bed, a door and a window",
     "night_street": "dark street with a lamp post, a bench and a shop front",
     "bedroom": "home bedroom at night: bed, nightstand lamp, wardrobe, window",
@@ -45,6 +45,7 @@ ANIMATIONS = {
     "crouch": "crouching down to hide",
     "crawl": "crawling on the floor from left to right",
     "collapse": "falling backward onto the floor",
+    "phone": "standing and holding a glowing phone in the right hand",
 }
 
 CAMERAS = {
@@ -62,6 +63,11 @@ EFFECTS = {
     "lights_out": "all lights flicker and go out",
     "tear_apart": "the whole place is torn apart and flies away",
     "shake": "the camera shakes",
+    "gates_close": "metal gates slam shut in front of you (subway_platform)",
+    "headlights": "two train headlights come closer from the dark tunnel (subway_platform)",
+    "train_arrive": "a train glides in, stops and its doors open (subway_platform)",
+    "train_here": "a train stands with its doors open (subway_platform)",
+    "doors_close": "the open train doors slowly close (subway_platform)",
 }
 
 
