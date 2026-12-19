@@ -5,8 +5,10 @@ topic (topics.csv) -> script + shot list (Gemini free API) -> voice (edge-tts)
 -> 3D frames (Blender, blender_render.py) -> vertical 1080x1920 mp4 with
 captions, drone, music and sound effects.
 
+If fixed_script.json exists, it is used verbatim (no Gemini, no topic).
+
 Output goes to downloads/ (video + a .txt file with the TikTok caption).
-Env vars: GEMINI_API_KEY (required), GEMINI_MODEL, TTS_VOICE (optional).
+Env vars: GEMINI_API_KEY (required unless fixed_script.json), GEMINI_MODEL, TTS_VOICE (optional).
 """
 import asyncio
 import csv
@@ -34,9 +36,10 @@ MUSIC = ROOT / "music.mp3"
 GLASS_FILE = ROOT / "glass.mp3"
 FIRST_IMAGE = ROOT / "first.png"
 HISTORY = ROOT / "hook_history.json"
+FIXED = ROOT / "fixed_script.json"
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
 VOICE = os.environ.get("TTS_VOICE", "en-US-AndrewNeural")
-TTS_RATE = "-10%"
+TTS_RATE = "-5%"
 TTS_PITCH = "-4Hz"
 # calm narrator: compressor, a little bass, a short echo
 NARRATOR_FX = ("acompressor=threshold=-18dB:ratio=3,"
@@ -57,7 +60,7 @@ COVER_END = 0.01
 RISER_LEN = 1.5      # seconds of rising sound before the drop
 GLASS_LEN = 1.5      # seconds of breaking glass before the voice
 SILENCE_LEN = 0.8    # seconds with no music/drone (voice only)
-DROP_SEG = 5         # drop happens at the start of segment 5 (index 4), right after the open loop
+DROP_SEG = 6         # drop happens at the start of segment 7 (index 6): the midnight lights-out
 
 # hook mechanisms (not contents): the bot rotates them so videos never feel the same
 HOOK_STYLES = [
@@ -264,6 +267,19 @@ def parse_script(data):
     if not 3 <= len(segs) <= 7:
         raise ValueError(f"unexpected number of segments: {len(segs)}")
     place = catalog.clean_shot(segs[0])["place"]   # one place for the whole story
+    for sg in segs:
+        sg["shot"] = {**catalog.clean_shot(sg, default_place=place), "place": place}
+        sg["sfx"] = str(sg.get("sfx", "")).strip().lower()
+        sg["key"] = re.findall(r"[a-z']+", str(sg.get("key", "")).lower())[:3]
+    obj["segments"] = segs
+    return obj
+
+
+def load_fixed():
+    """Use fixed_script.json verbatim (any number of segments, no Gemini)."""
+    obj = json.loads(FIXED.read_text(encoding="utf-8"))
+    segs = [s for s in obj["segments"] if s.get("text", "").strip()]
+    place = catalog.clean_shot(segs[0])["place"]
     for sg in segs:
         sg["shot"] = {**catalog.clean_shot(sg, default_place=place), "place": place}
         sg["sfx"] = str(sg.get("sfx", "")).strip().lower()
@@ -494,7 +510,7 @@ def frames_to_video(frames_dir, work):
 
 # ---------------------------------------------------------------- sound
 def drop_time(durs):
-    """Second where the big moment starts (start of segment 5)."""
+    """Second where the big moment starts (start of segment DROP_SEG + 1)."""
     idx = min(DROP_SEG, len(durs) - 1)
     if idx < 1:
         return None
@@ -624,19 +640,25 @@ def main():
     for tool in ("ffmpeg", "ffprobe", "blender"):
         if not shutil.which(tool):
             sys.exit(f"{tool} not found.")
-    topic = pick_topic()
+    fixed = FIXED.exists()
+    topic = "last-train" if fixed else pick_topic()
     if not topic:
         log("No unused topic left in topics.csv - add more rows. Nothing to do.")
         set_output("made", "false")
         return
     log(f"Topic: {topic}")
 
-    style, recent = pick_style(topic)
-    log(f"Hook style: {style}")
-    script = gemini_script(topic, style, recent)
+    if fixed:
+        log("Using fixed_script.json (no Gemini)")
+        script = load_fixed()
+    else:
+        style, recent = pick_style(topic)
+        log(f"Hook style: {style}")
+        script = gemini_script(topic, style, recent)
     segs = script["segments"]
     texts = [clean_caption(s["text"].strip()) for s in segs]
-    save_style(style, str(script.get("hook", "")).strip())
+    if not fixed:
+        save_style(style, str(script.get("hook", "")).strip())
     log(f"Script: {len(segs)} segments, {sum(len(t.split()) for t in texts)} words")
     for i, sg in enumerate(segs, 1):
         log(f"  shot {i}: {sg['shot']}")
@@ -655,7 +677,7 @@ def main():
         durs.append(duration(p))
     total = sum(durs) - GLASS_LEN
     log(f"Narration length: {total:.1f}s")
-    if total < 26 or total > 33:
+    if not fixed and (total < 26 or total > 33):
         log("WARNING: not close to 30s.")
 
     job = work / "shots.json"
@@ -678,7 +700,8 @@ def main():
     caption = (f"{script.get('caption', topic).strip()} "
                "#horror #scarystories #survival #creepy #storytime")
     out.with_suffix(".txt").write_text(caption, encoding="utf-8")
-    mark_used(topic)
+    if not fixed:
+        mark_used(topic)
     set_output("made", "true")
     log(f"Done: {out.name} ({out.stat().st_size / 1e6:.1f} MB, {total:.0f}s)")
     log(f"Caption: {caption}")
