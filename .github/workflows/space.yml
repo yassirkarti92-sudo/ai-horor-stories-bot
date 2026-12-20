@@ -80,6 +80,10 @@ jobs:
           ffmpeg -version | head -1
           blender --version | head -1
 
+      - name: Apply face and card patch
+        if: steps.mode.outputs.run == 'true'
+        run: python patch_card_face.py
+
       - name: Make the video
         id: make
         if: steps.mode.outputs.run == 'true'
