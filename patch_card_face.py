@@ -1,5 +1,5 @@
 """Run once in the repo folder: python patch_card_face.py
-Adds faces + the card prop to blender_render.py, catalog.py, make_video.py."""
+Adds faces + the card prop, and speeds up rendering."""
 from pathlib import Path
 
 
@@ -121,4 +121,14 @@ patch("make_video.py", [
      'The shot becomes a close-up of that card. Use it at most once in the story. Otherwise "".\n'
      '- "sfx": use it on at most 2 segments'),
     ('"effect": "", "sfx": ""}}]}}', '"effect": "", "card": "", "sfx": ""}}]}}'),
+])
+
+# ---- faster rendering
+patch("blender_render.py", [
+    ("sc.eevee.taa_render_samples = 8", "sc.eevee.taa_render_samples = 2"),
+    ('("use_gtao", True)', '("use_gtao", False)'),
+])
+patch("make_video.py", [
+    ("RENDER_FPS = 15 ", "RENDER_FPS = 10 "),
+    ("RENDER_W, RENDER_H = 540, 960", "RENDER_W, RENDER_H = 432, 768"),
 ])
