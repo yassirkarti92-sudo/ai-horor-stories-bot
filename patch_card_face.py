@@ -1,5 +1,5 @@
 """Run once in the repo folder: python patch_card_face.py
-Adds faces + the card prop, and speeds up rendering."""
+Faces, phone/paper close-ups, faster rendering."""
 from pathlib import Path
 
 
@@ -28,19 +28,25 @@ FACE = '''def face(hp, s, skin):
 
 def build_character(kind):'''
 
-CARD = '''def build_card(text):
+CARD = '''def build_card(text, kind="paper"):
     cy, cz = -2.0, 1.4
-    shape("box", (0, cy, cz), (1.2, 0.03, 1.6), (0.93, 0.9, 0.8), emit=0.5)
-    lines = textwrap.wrap(text, 10) or [text]
-    size = min(0.2, 1.0 / (0.62 * max(len(l) for l in lines)), 1.3 / (1.25 * len(lines)))
-    bpy.ops.object.text_add(location=(0, cy - 0.025, cz), rotation=(math.pi / 2, 0, 0))
+    if kind == "phone":
+        shape("box", (0, cy, cz), (0.75, 0.04, 1.5), (0.02, 0.02, 0.03))
+        shape("box", (0, cy - 0.025, cz), (0.65, 0.02, 1.38), (0.5, 0.8, 1.0), emit=3.0)
+        w, h, wrap, ink, ty = 0.55, 1.2, 8, (0.02, 0.03, 0.08), cy - 0.05
+    else:
+        shape("box", (0, cy, cz), (1.2, 0.03, 1.6), (0.93, 0.9, 0.8), emit=0.5)
+        w, h, wrap, ink, ty = 1.0, 1.3, 10, (0.4, 0.02, 0.02), cy - 0.025
+    lines = textwrap.wrap(text, wrap) or [text]
+    size = min(0.2, w / (0.62 * max(len(l) for l in lines)), h / (1.25 * len(lines)))
+    bpy.ops.object.text_add(location=(0, ty, cz), rotation=(math.pi / 2, 0, 0))
     o = bpy.context.object
     o.data.body = "\\n".join(lines)
     o.data.size = size
     o.data.align_x = "CENTER"
     o.data.align_y = "CENTER"
     o.data.extrude = 0.005
-    o.data.materials.append(material((0.4, 0.02, 0.02)))
+    o.data.materials.append(material(ink))
     make_light("POINT", (0, cy - 1.5, cz + 0.8), 150)
 
 
@@ -100,10 +106,12 @@ patch("blender_render.py", [
      '''    hero_kind, beast_kind = GROUPS[cfg["character"]]
     card = cfg["card"]
     if card:
-        build_card(card)
+        build_card(card, cfg["card_kind"])
         hero_kind = beast_kind = None
 '''),
     (OLD_LOOP, NEW_LOOP),
+    ("sc.eevee.taa_render_samples = 8", "sc.eevee.taa_render_samples = 2"),
+    ('("use_gtao", True)', '("use_gtao", False)'),
 ])
 
 patch("catalog.py", [
@@ -111,24 +119,21 @@ patch("catalog.py", [
      '"you, the main character (mannequin with a simple face)"'),
     ('        "effect": pick("effect", EFFECTS, ""),\n',
      '        "effect": pick("effect", EFFECTS, ""),\n'
+     '        "card_kind": "phone" if str(seg.get("card_kind", "")).strip().lower() == "phone" else "paper",\n'
      '        "card": " ".join(str(seg.get("card", "")).split()).upper()[:60],\n'),
 ])
 
 patch("make_video.py", [
     ('- "sfx": use it on at most 2 segments',
-     '- "card": ONLY when the segment says you see or read a card, note, sign or message: '
-     'the exact words written on it, UPPERCASE, max 8 simple words, matching the story. '
-     'The shot becomes a close-up of that card. Use it at most once in the story. Otherwise "".\n'
+     '- "card": Whenever the segment says you look at your phone, a message, a card, '
+     'a note, a paper, a list of rules or a sign: the exact words written on it, UPPERCASE, '
+     'max 8 simple words, matching the story. The shot becomes a close-up of it, so the '
+     'viewer reads it. Use it in every segment that needs it. Otherwise "".\n'
+     '- "card_kind": "phone" if you look at a phone screen, otherwise "paper". '
+     'Use "" when there is no card.\n'
      '- "sfx": use it on at most 2 segments'),
-    ('"effect": "", "sfx": ""}}]}}', '"effect": "", "card": "", "sfx": ""}}]}}'),
-])
-
-# ---- faster rendering
-patch("blender_render.py", [
-    ("sc.eevee.taa_render_samples = 8", "sc.eevee.taa_render_samples = 2"),
-    ('("use_gtao", True)', '("use_gtao", False)'),
-])
-patch("make_video.py", [
+    ('"effect": "", "sfx": ""}}]}}',
+     '"effect": "", "card": "", "card_kind": "", "sfx": ""}}]}}'),
     ("RENDER_FPS = 15 ", "RENDER_FPS = 10 "),
     ("RENDER_W, RENDER_H = 540, 960", "RENDER_W, RENDER_H = 432, 768"),
 ])
