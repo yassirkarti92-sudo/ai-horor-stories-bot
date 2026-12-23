@@ -135,5 +135,13 @@ patch("make_video.py", [
     ('"effect": "", "sfx": ""}}]}}',
      '"effect": "", "card": "", "card_kind": "", "sfx": ""}}]}}'),
     ("RENDER_FPS = 15 ", "RENDER_FPS = 10 "),
-    ("RENDER_W, RENDER_H = 540, 960", "RENDER_W, RENDER_H = 432, 768"),
+    ("RENDER_W, RENDER_H = 540, 960", "RENDER_W, RENDER_H = 432, 768\nMAX_SECONDS = 60"),
+    ("        end = round(t * RENDER_FPS)\n"
+     '        shots.append({**sg["shot"], "frames": max(1, end - done)})\n'
+     "        done = end\n",
+     "        end = min(round(t * RENDER_FPS), MAX_SECONDS * RENDER_FPS)\n"
+     "        if end <= done:\n"
+     "            break\n"
+     '        shots.append({**sg["shot"], "frames": max(1, end - done)})\n'
+     "        done = end\n"),
 ])
